@@ -49,7 +49,9 @@
     "defaultLockStyle": "",
     "exclusive": []
   },
-  "disabled": [],
+  "isolation": "inherit",
+  "enabledSlots": [],
+  "disabledSlots": [],
   "addons": [],
   "overrides": {}
 }

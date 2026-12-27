@@ -30,10 +30,11 @@
   },
   "layout": {
     "bar": {
-      "edge": "right",
-      "width": 28,
+      "edge": "top",
+      "height": 46,
       "margin": 10,
-      "autoHide": false
+      "autoHide": false,
+      "parchmentAlways": true
     },
     "dock": {
       "edge": "bottom"
@@ -58,7 +59,9 @@
       }
     ]
   },
-  "disabled": [],
+  "isolation": "strict",
+  "enabledSlots": [],
+  "disabledSlots": [],
   "addons": [
     {
       "id": "pixel-hud",
@@ -67,7 +70,7 @@
       "file": "addons/PixelStatusRibbon.qml",
       "mode": "persistent",
       "defaultOpen": true,
-      "enabled": true
+      "enabled": false
     }
   ],
   "overrides": {

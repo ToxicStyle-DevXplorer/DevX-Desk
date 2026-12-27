@@ -5,7 +5,6 @@ import QtQuick.Controls
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
-import "../../theme"
 
 ShellRoot {
     id: root
@@ -62,8 +61,37 @@ ShellRoot {
         "animProfile", "animSpeed", "overshootMul", "reduceMotion", "animWindow", "animHover", "perfMode"
     ]
 
-    // Единый источник правды — Theme._presetMap (все 13+ Style Packs из styles/<id>/)
-    readonly property var stylePresetMap: Theme._presetMap
+    // Standalone-безопасный загрузчик Style Packs (в `quickshell -p components/Fastfetch/...`
+    // относительный `import "../../theme"` попадает в qrc:/qs-blackhole)
+    readonly property var _fallbackPreset: ({
+        id: "system", name: "DevX System", accent: "", r: 0.48, op: 0.95, card: 1.0, font: "sans-serif",
+        icon: "manga", sel: "manga", sw: "manga", anim: "manga", border: 1, title: 24, dyn: false,
+        dark:  { bg: "#0f1014", surface: "#17181e", text: "#f2f2f5", dim: "#8e8e9a" },
+        light: { bg: "#f6f4ef", surface: "#fcfbf9", text: "#18181b", dim: "#686873" }
+    })
+    property var stylePresetMap: ({ "system": _fallbackPreset })
+
+    Process {
+        id: stylePacksProc
+        command: [(Quickshell.env("HOME") || "") + "/.config/quickshell/scripts/settings_helper", "--scan-styles"]
+        running: true
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    const arr = JSON.parse((text || "").trim() || "[]");
+                    if (Array.isArray(arr) && arr.length > 0) {
+                        const m = {};
+                        for (let i = 0; i < arr.length; i++) {
+                            const p = arr[i];
+                            if (p && p.id) m[p.id] = p;
+                        }
+                        if (!m["system"]) m["system"] = root._fallbackPreset;
+                        root.stylePresetMap = m;
+                    }
+                } catch (e) {}
+            }
+        }
+    }
 
     readonly property var animProfileMap: ({
         "oneui":   { id: "oneui",   mul: 1.0,  std: Easing.OutCubic, emph: Easing.OutBack,  ov: 1.15, openScale: 0.92, openY: 0 },
@@ -80,7 +108,7 @@ ShellRoot {
         "off":     { id: "off",     mul: 0.0,  std: Easing.Linear,   emph: Easing.Linear,   ov: 0.0,  openScale: 1.0,  openY: 0 }
     })
 
-    readonly property var sty: stylePresetMap[stylePreset] || Theme.allStylePresets[0]
+    readonly property var sty: stylePresetMap[stylePreset] || stylePresetMap["system"] || _fallbackPreset
     readonly property var mot: animProfileMap[reduceMotion ? "minimal" : (animProfile === "auto" ? sty.anim : animProfile)] || animProfileMap["oneui"]
     readonly property bool isDark: colorMode === "dark" || (colorMode === "auto" && inRange(nowHour, autoDarkFrom, autoDarkTo))
     readonly property color baseAccent: (accentMode === "system" || (accentMode === "preset" && sty.id === "system")) ? sysAccent
@@ -101,8 +129,9 @@ ShellRoot {
                 ? { bg: Qt.hsla(h, 0.20, 0.075, 1), surface: Qt.hsla(h, 0.22, 0.15, 1), text: Qt.hsla(h, 0.25, 0.93, 1), dim: Qt.hsla(h, 0.12, 0.72, 1) }
                 : { bg: Qt.hsla(h, 0.45, 0.965, 1), surface: Qt.hsla(h, 0.40, 0.905, 1), text: Qt.hsla(h, 0.30, 0.11, 1), dim: Qt.hsla(h, 0.12, 0.38, 1) };
         }
-        if (sty.id === "system" || !sty.dark) return { bg: sysBgBase, surface: sysBgCard, text: sysText, dim: sysSubtext };
-        return isDark ? sty.dark : sty.light;
+        if (sty.id === "system" && isDark) return { bg: sysBgBase, surface: sysBgCard, text: sysText, dim: sysSubtext };
+        return isDark ? (sty.dark || { bg: "#0f1014", surface: "#17181e", text: "#f2f2f5", dim: "#8e8e9a" })
+                      : (sty.light || { bg: "#f6f4ef", surface: "#fcfbf9", text: "#18181b", dim: "#686873" });
     }
 
     readonly property color cBg: pal.bg

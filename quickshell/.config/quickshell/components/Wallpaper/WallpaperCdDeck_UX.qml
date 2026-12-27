@@ -259,11 +259,13 @@ Item {
 
     function triggerDiscDrop(normPos: string): void {
         if (!item || isDropping) return;
+        const chosenItem = item;
         if (wall.reduceMotion || wall.durMul <= 0) {
-            wall.applyWallpaper(item, normPos || "0.50,0.50");
+            wall.applyWallpaper(chosenItem, normPos || "0.50,0.50");
             return;
         }
         isDropping = true;
+        dropAnim.targetItem = chosenItem;
         dropAnim.targetPos = normPos || "0.50,0.50";
         dropAnim.restart();
     }
@@ -271,6 +273,7 @@ Item {
     // Чистый 3-фазный ритуал вставки диска
     SequentialAnimation {
         id: dropAnim
+        property var targetItem: null
         property string targetPos: "0.50,0.50"
 
         ParallelAnimation {
@@ -300,7 +303,7 @@ Item {
             }
         }
         ScriptAction {
-            script: deck.wall.applyWallpaper(deck.item, dropAnim.targetPos)
+            script: deck.wall.applyWallpaper(dropAnim.targetItem || deck.item, dropAnim.targetPos)
         }
         PauseAnimation { duration: deck.wall.dur(140) }
         ParallelAnimation {
@@ -334,6 +337,7 @@ Item {
         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
         property real wheelAcc: 0
         onWheel: (event) => {
+            event.accepted = true;
             if (deck.wall.wallpapers.length <= 1 || deck.isDropping) return;
             const d = Math.abs(event.angleDelta.x) > Math.abs(event.angleDelta.y)
                       ? event.angleDelta.x : event.angleDelta.y;
@@ -1279,6 +1283,7 @@ Item {
                 acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
                 property real orbitWheelAcc: 0
                 onWheel: (event) => {
+                    event.accepted = true;
                     if (deck.wall.wallpapers.length <= 1 || deck.isDropping) return;
                     const d = Math.abs(event.angleDelta.y) >= Math.abs(event.angleDelta.x)
                               ? event.angleDelta.y : event.angleDelta.x;
@@ -1424,6 +1429,7 @@ Item {
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
+                            if (deck.isDropping) return;
                             if (miniDiscSlot.isCurrent) {
                                 deck.triggerDiscDrop("0.50,0.50");
                             } else {

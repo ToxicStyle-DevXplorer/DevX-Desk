@@ -9,9 +9,6 @@ import "../../../../services"
 Scope {
     id: barRoot
 
-    // =========================================================================
-    // СИНХРОНИЗАЦИЯ С ЖИВЫМ СИНГЛТОНОМ THEME (поддерживает Style Packs + overrides)
-    // =========================================================================
     readonly property string clipHelperPath: (Quickshell.env("HOME") || "") + "/.config/quickshell/scripts/bar_clip_helper"
     property var barSt: Theme.resolveStyle("bar")
 
@@ -29,59 +26,60 @@ Scope {
         barRoot.barSt = Theme.resolveStyle("bar");
     }
 
-    readonly property bool isDark: barSt.isDark
-    readonly property bool isManga: barSt.isManga
+    readonly property bool parchmentAlways: Boolean(barSt.styleProp("bar.parchmentAlways", true))
+    readonly property bool isDark: !parchmentAlways && barSt.isDark
     readonly property bool perfMode: Theme.uiPerfMode
     readonly property real fontScale: barSt.fontScale
 
-    readonly property color uiBg: barSt.bg
-    readonly property color uiSurface: barSt.elevated
-    readonly property color uiCard: barSt.card
-    readonly property color uiText: barSt.text
-    readonly property color uiTextDim: barSt.textDim
-    readonly property color uiAccent: barSt.accent
-    readonly property color uiOnAccent: barSt.onAccent
-    readonly property color uiBorderActive: barSt.borderActive
-    readonly property color uiBorderDefault: barSt.border
+    // --- Палитра 16-bit Autumn Parchment / Night Tavern ---
+    readonly property color pxOutline:        isDark ? "#120b09" : "#3b2012"
+    readonly property color pxBorderOuter:    isDark ? "#6b4226" : "#96582a"
+    readonly property color pxBorderGold:     isDark ? "#b8823c" : "#dca048"
+    readonly property color pxParchment:      isDark ? "#241c18" : "#f5ead2"
+    readonly property color pxParchmentShade: isDark ? "#1a1310" : "#e5d1aa"
+    readonly property color pxParchmentLight: isDark ? "#352923" : "#fff9ec"
+    readonly property color pxInk:            isDark ? "#f2e6cf" : "#2e1b10"
+    readonly property color pxInkDim:         isDark ? "#9e8a73" : "#876e54"
 
-    // Cached alpha colors shared by BarUp_UI & BarDown_UI
-    readonly property color cChromaCyan: Qt.alpha("#05d9e8", 0.88)
-    readonly property color cChromaPink: Qt.alpha("#ff2a6d", 0.88)
-    readonly property color cInnerBg: Qt.alpha(uiBg, uiPanelAlpha)
-    readonly property color cPopupBg: Qt.alpha(uiBg, Math.min(1.0, uiPanelAlpha + 0.03))
-    readonly property color cInnerBorder: Qt.alpha(uiText, isDark ? 0.10 : 0.14)
-    readonly property color cSlashGlow: Qt.alpha(uiAccent, 0.72)
-    readonly property color cSheathWhite: Qt.alpha("#ffffff", 0.42)
-    readonly property color cScanAccent: Qt.alpha(uiAccent, 0.75)
-    readonly property color cPopupMangaShadow: Qt.alpha(uiAccent, 0.25)
-    readonly property color cAccentHoverTint: Qt.alpha(uiAccent, 0.20)
+    readonly property color pxGoldBg:         isDark ? "#d99526" : "#efb036"
+    readonly property color pxGoldLight:      isDark ? "#f5c45e" : "#fcd878"
+    readonly property color pxGoldDark:       isDark ? "#8f5911" : "#b8741c"
+    readonly property color pxOrangeBadge:    isDark ? "#cc5f24" : "#d06a29"
+    readonly property color pxRedBadge:       isDark ? "#b8322e" : "#a92b28"
+    readonly property color pxRedLight:       isDark ? "#e05850" : "#d9574e"
+    readonly property color pxBlueBt:         isDark ? "#5ea0db" : "#356996"
+    readonly property color pxLeafGreen:      isDark ? "#7ca845" : "#5e7f34"
+    readonly property color pxLeafLight:      isDark ? "#a6cf65" : "#8eb448"
+    readonly property color pxAmber:          isDark ? "#e0913d" : "#c97b2c"
 
-    readonly property real uiRMul: barSt.rMul
-    readonly property bool uiSolid: barSt.solid
-    readonly property real uiPanelAlpha: barSt.alpha
+    readonly property color pxStone:          isDark ? "#504841" : "#c6b79f"
+    readonly property color pxStoneLight:     isDark ? "#70665c" : "#e3d8c3"
+    readonly property color pxStoneDark:      isDark ? "#332d28" : "#8f7e67"
+    readonly property color pxStoneDeep:      isDark ? "#1e1a17" : "#5a4b3a"
+    readonly property color pxMoss:           isDark ? "#597a36" : "#6a873b"
+    readonly property color pxAutumn1:        isDark ? "#cf541d" : "#dc5f20"
+    readonly property color pxAutumn2:        isDark ? "#9e2d18" : "#b2361a"
+    readonly property color pxAutumn3:        isDark ? "#e09428" : "#f2a42e"
+    readonly property color pxLanternGlow:    "#ffcf5c"
+
     readonly property string uiFontDisplay: barSt.fontDisplay
     readonly property string uiFontMono: barSt.fontMono
     readonly property real uiDurMul: barSt.durMul
     readonly property int uiEaseStd: barSt.easeStd
     readonly property int uiEaseEmph: barSt.easeEmph
-    readonly property real uiOvershoot: barSt.overshoot
-    readonly property bool uiKatanaFx: barSt.fxEnabled
 
-    // Директивы layout из активного Style Pack (O(1) чтение из barSt.layout)
-    readonly property string barEdge: String(barSt.styleProp("bar.edge", "left")).toLowerCase() === "right" ? "right" : "left"
-    readonly property bool isRightEdge: barEdge === "right"
-    readonly property int cfgIslandWidth: Math.max(20, Math.min(64, Math.round(Number(barSt.styleProp("bar.width", 28)) || 28)))
-    readonly property int cfgIslandMargin: Math.max(0, Math.min(48, Math.round(Number(barSt.styleProp("bar.margin", 10)) || 10)))
+    // Директивы layout.bar.*
+    readonly property int cfgBarMargin: Math.max(4, Math.min(32, Math.round(Number(barSt.styleProp("bar.margin", 10)) || 10)))
+    readonly property int cfgExclusiveH: Math.max(36, Math.min(72, Math.round(Number(barSt.styleProp("bar.height", 46)) || 46)))
     readonly property bool cfgAutoHide: Boolean(barSt.styleProp("bar.autoHide", false))
 
-    // Cached font sizes (avoid repeated uiFs() calls in BarUp_UI & BarDown_UI)
-    readonly property int fs6: Math.max(6, Math.round(6 * Math.max(0.85, Math.min(1.25, fontScale))))
-    readonly property int fs7: uiFs(7)
     readonly property int fs8: uiFs(8)
     readonly property int fs9: uiFs(9)
     readonly property int fs10: uiFs(10)
     readonly property int fs11: uiFs(11)
     readonly property int fs12: uiFs(12)
+    readonly property int fs13: uiFs(13)
+    readonly property int fs14: uiFs(14)
 
     function uiDur(ms: int): int {
         if (perfMode || uiDurMul <= 0) return 1;
@@ -89,17 +87,12 @@ Scope {
     }
 
     function uiFs(px: real): int {
-        return Math.max(7, Math.round(px * Math.max(0.85, Math.min(1.25, fontScale))));
-    }
-
-    function uiRad(px: real): int {
-        return Math.max(2, Math.round(px * Math.max(0.25, Math.min(1.4, uiRMul))));
+        return Math.max(8, Math.round(px * Math.max(0.85, Math.min(1.25, fontScale))));
     }
 
     // =========================================================================
-    // БЫСТРЫЙ ОПРЕДЕЛИТЕЛЬ ИКОНОК ПРИЛОЖЕНИЙ (O(1) exact map + 10 grouped RegExp + bounded cache)
+    // ОПРЕДЕЛИТЕЛЬ ИКОНОК ПРИЛОЖЕНИЙ (O(1) exact map + RegExp + bounded cache)
     // =========================================================================
-    // Plain JS container inside readonly property: mutations never emit QML notify signals (zero binding loops)
     readonly property var _appIconCache: ({ map: ({}), size: 0 })
 
     readonly property var appExactMap: ({
@@ -129,55 +122,20 @@ Scope {
         "foot": { prio: 1, glyph: "\uf120" }, "wezterm": { prio: 1, glyph: "\uf120" }
     })
 
-    // Compact fallback rules grouped by priority
     readonly property var appRegexRules: [
         { re: /(neovim|nvim|neovide|\bvim\b|gvim)/, prio: 10, glyph: "\ue62b" },
-        { re: /(pycharm)/, prio: 10, glyph: "\ue73c" },
-        { re: /(goland)/, prio: 10, glyph: "\ue627" },
-        { re: /(rustrover)/, prio: 10, glyph: "\ue7a8" },
-        { re: /(webstorm)/, prio: 10, glyph: "\ue74e" },
-        { re: /(clion)/, prio: 10, glyph: "\ue61d" },
-        { re: /(android-studio)/, prio: 10, glyph: "\uf17b" },
-        { re: /(emacs)/, prio: 10, glyph: "\ue632" },
-        { re: /(vscodium|codium|\bcode\b|code-oss|visual-studio-code|cursor|\bzed\b|dev\.zed\.zed|sublime|jetbrains|intellij|idea|datagrip|rider|phpstorm|rubymine|qtcreator)/, prio: 10, glyph: "\uf121" },
-        { re: /(kate|kwrite|lapce|helix|geany|mousepad|gedit|gnome-text-editor|leafpad|featherpad)/, prio: 10, glyph: "\uf15c" },
-        { re: /(postman|insomnia|bruno|hoppscotch)/, prio: 10, glyph: "\uf1d8" },
-        { re: /(dbeaver|beekeeper|pgadmin)/, prio: 10, glyph: "\uf1c0" },
-        { re: /(gitkraken|sublime_merge|gitahead|gitg|meld|kompare)/, prio: 10, glyph: "\uf1d3" },
+        { re: /(vscodium|codium|\bcode\b|code-oss|visual-studio-code|cursor|\bzed\b|sublime|jetbrains|intellij|idea|pycharm|goland|rustrover|webstorm|clion)/, prio: 10, glyph: "\uf121" },
         { re: /(firefox|librewolf|floorp|waterfox)/, prio: 9, glyph: "\uf269" },
-        { re: /(google-chrome|chromium|thorium|ungoogled-chromium)/, prio: 9, glyph: "\uf268" },
-        { re: /(\bzen\b|zen-browser|zen_browser|brave|vivaldi|opera|microsoft-edge|\bedge\b|tor-browser|torbrowser|qutebrowser|epiphany|falkon|midori|nyxt)/, prio: 9, glyph: "\uf0ac" },
+        { re: /(google-chrome|chromium|thorium)/, prio: 9, glyph: "\uf268" },
+        { re: /(\bzen\b|zen-browser|brave|vivaldi|opera|edge|qutebrowser)/, prio: 9, glyph: "\uf0ac" },
         { re: /(telegram|ayugram|kotatogram|64gram)/, prio: 8, glyph: "\uf2c6" },
-        { re: /(discord|vesktop|armcord|webcord|dorion)/, prio: 8, glyph: "\uf1ff" },
-        { re: /(whatsapp|wasistlos|zapzap)/, prio: 8, glyph: "\uf232" },
-        { re: /(slack)/, prio: 8, glyph: "\uf198" },
-        { re: /(thunderbird|betterbird|geary|evolution|mailspring|kmail|claws-mail)/, prio: 8, glyph: "\uf0e0" },
-        { re: /(signal|element|nheko|fractal|cinny|skype|viber|\bteams\b|teams-for-linux|\bzoom\b|mattermost|rocketchat|zulip|hexchat|weechat)/, prio: 8, glyph: "\uf086" },
+        { re: /(discord|vesktop|armcord|webcord)/, prio: 8, glyph: "\uf1ff" },
         { re: /(spotify)/, prio: 7, glyph: "\uf1bc" },
-        { re: /(youtube-music|freetube|pear-desktop)/, prio: 7, glyph: "\uf16a" },
-        { re: /(vlc|mpv|celluloid|haruna|smplayer|totem|dragon|clapper|stremio|kodi|plex)/, prio: 7, glyph: "\uf008" },
-        { re: /(cider|amberol|rhythmbox|elisa|lollypop|strawberry|clementine|audacious|deadbeef|feishin|tauon|audacity|tenacity|ardour|lmms|reaper|bitwig|calf|carla)/, prio: 7, glyph: "\uf001" },
+        { re: /(vlc|mpv|celluloid|haruna)/, prio: 7, glyph: "\uf008" },
         { re: /(steam)/, prio: 6, glyph: "\uf1b6" },
-        { re: /(prismlauncher|minecraft|modrinth|atlauncher|multimc|lutris|heroic|gamescope|osu|bottles|wine|protontricks|retroarch|duckstation|pcsx2|rpcs3|dolphin-emu|yuzu|ryujinx|ppsspp|citra)/, prio: 6, glyph: "\uf11b" },
-        { re: /(blender|freecad|openscad|prusaslicer|orcaslicer|cura)/, prio: 5, glyph: "\uf1b2" },
-        { re: /(gimp|inkscape|krita|figma|darktable|rawtherapee|digikam|aseprite|libresprite|pinta|mypaint)/, prio: 5, glyph: "\uf1fc" },
-        { re: /(\bobs\b|obsproject|kdenlive|resolve|shotcut|openshot|pitivi|handbrake)/, prio: 5, glyph: "\uf03d" },
-        { re: /(loupe|gwenview|\beog\b|swayimg|\bfeh\b|\bimv\b|nomacs|ristretto|viewnior)/, prio: 5, glyph: "\uf03e" },
-        { re: /(obsidian|logseq|notion|joplin|anytype|appflowy|trilium|standard-notes|xournalpp|rnote|anki)/, prio: 4, glyph: "\uf249" },
-        { re: /(zathura|okular|evince|papers|sioyek|mupdf|qpdfview|calibre|foliate|koreader)/, prio: 4, glyph: "\uf02d" },
-        { re: /(libreoffice|soffice|swriter|scalc|simpress|onlyoffice|desktopeditors|wps)/, prio: 4, glyph: "\uf15c" },
-        { re: /(thunar|dolphin|nautilus|nemo|pcmanfm|caja|spacefm|doublecmd|krusader|yazi|ranger|\blf\b|\bmc\b|vifm|nnn)/, prio: 3, glyph: "\uf07b" },
-        { re: /(file-roller|\bark\b|engrampa|xarchiver|peazip)/, prio: 3, glyph: "\uf1c6" },
-        { re: /(keepassxc|1password|gnome-keyring|seahorse|bitwarden)/, prio: 2, glyph: "\uf023" },
-        { re: /(qbittorrent|transmission|deluge|fragments|motrix|aria2|nicotine)/, prio: 2, glyph: "\uf019" },
-        { re: /(docker|podman)/, prio: 2, glyph: "\uf308" },
-        { re: /(virt-manager|virtualbox|vmware|qemu|gnome-boxes)/, prio: 2, glyph: "\uf108" },
-        { re: /(btop|htop|missioncenter|gnome-system-monitor|ksysguard|plasma-systemmonitor|resources)/, prio: 2, glyph: "\uf080" },
-        { re: /(pavucontrol|easyeffects|helvum|qpwgraph|jamesdsp)/, prio: 2, glyph: "\uf028" },
-        { re: /(blueman|overskride)/, prio: 2, glyph: "\uf293" },
-        { re: /(nm-connection|nm-applet|iwgtk|wireguard|protonvpn|mullvad|openvpn|wireshark)/, prio: 2, glyph: "\uf1eb" },
-        { re: /(gparted|gnome-disks|partitionmanager|baobab|qdirstat|filelight|pamac|bauh|octopi|nwg-look|qt5ct|qt6ct|lxappearance|kvantummanager|timeshift|bleachbit|stacer|grub-customizer)/, prio: 2, glyph: "\uf013" },
-        { re: /(ghostty|kitty|alacritty|wezterm|foot|konsole|gnome-terminal|ptyxis|tilix|terminator|xterm|urxvt|\bst\b|st-256color|rio|warp)/, prio: 1, glyph: "\uf120" }
+        { re: /(obsidian|logseq|notion|anki)/, prio: 4, glyph: "\uf249" },
+        { re: /(thunar|dolphin|nautilus|nemo|yazi|ranger)/, prio: 3, glyph: "\uf07b" },
+        { re: /(ghostty|kitty|alacritty|wezterm|foot|konsole|gnome-terminal|xterm)/, prio: 1, glyph: "\uf120" }
     ]
 
     function matchAppRule(text: string): var {
@@ -201,8 +159,7 @@ Scope {
         const title = String(rawTitle).toLowerCase().trim();
         const cacheKey = cls !== "" ? ("c:" + cls) : ("t:" + title);
 
-        const cacheMap = _appIconCache.map;
-        const cached = cacheMap[cacheKey];
+        const cached = _appIconCache.map[cacheKey];
         if (cached) return cached;
 
         let res = matchAppRule(cls);
@@ -219,7 +176,91 @@ Scope {
     }
 
     // =========================================================================
-    // ЕДИНЫЙ НАТИВНЫЙ C++20 ДВИЖОК БУФЕРА ОБМЕНА (bar_clip_helper)
+    // ОБЩИЙ ПИКСЕЛЬ-АРТ ОТРИСОВЩИК ПЕРГАМЕНТНОЙ ТАБЛИЧКИ (2px grid)
+    // =========================================================================
+    function paintParchmentPlaque(ctx: var, w: real, h: real): void {
+        ctx.reset();
+        ctx.imageSmoothingEnabled = false;
+        const p = 2;
+        const W = Math.floor(w / p);
+        const H = Math.floor(h / p);
+        if (W < 14 || H < 12) return;
+
+        function px(x, y, rw, rh, col) {
+            ctx.fillStyle = col;
+            ctx.fillRect(x * p, y * p, rw * p, rh * p);
+        }
+
+        // Поле таблички с отступом 2 клетки (4px) под декоративные уголки/листья
+        const bx = 2;
+        const by = 2;
+        const bw = W - 4;
+        const bh = H - 4;
+
+        // 1. Тёмная внешняя обводка со скошенными углами
+        px(bx + 2, by,          bw - 4, 1,      pxOutline);
+        px(bx + 2, by + bh - 1, bw - 4, 1,      pxOutline);
+        px(bx,     by + 2,      1,      bh - 4, pxOutline);
+        px(bx + bw - 1, by + 2, 1,      bh - 4, pxOutline);
+        // Скосы
+        px(bx + 1, by + 1, 1, 1, pxOutline);
+        px(bx + bw - 2, by + 1, 1, 1, pxOutline);
+        px(bx + 1, by + bh - 2, 1, 1, pxOutline);
+        px(bx + bw - 2, by + bh - 2, 1, 1, pxOutline);
+
+        // 2. Бронзовая/деревянная рамка (2px толщина)
+        px(bx + 2, by + 1,      bw - 4, 1,      pxBorderGold);
+        px(bx + 1, by + 2,      1,      bh - 4, pxBorderGold);
+        px(bx + 2, by + bh - 2, bw - 4, 1,      pxBorderOuter);
+        px(bx + bw - 2, by + 2, 1,      bh - 4, pxBorderOuter);
+
+        // 3. Внутренняя тонкая линия окантовки
+        px(bx + 3, by + 2,      bw - 6, 1,      pxBorderOuter);
+        px(bx + 3, by + bh - 3, bw - 6, 1,      pxBorderGold);
+        px(bx + 2, by + 3,      1,      bh - 6, pxBorderOuter);
+        px(bx + bw - 3, by + 3, 1,      bh - 6, pxBorderOuter);
+
+        // 4. Основной пергаментный фон
+        px(bx + 3, by + 3, bw - 6, bh - 6, pxParchment);
+        // Внутренний блик сверху и мягкая тень снизу
+        px(bx + 4, by + 3, bw - 8, 1, pxParchmentLight);
+        px(bx + 4, by + bh - 4, bw - 8, 1, pxParchmentShade);
+
+        // Внутренние золотые пиксельные уголки-насечки
+        px(bx + 3, by + 3, 1, 1, pxBorderGold);
+        px(bx + bw - 4, by + 3, 1, 1, pxBorderGold);
+        px(bx + 3, by + bh - 4, 1, 1, pxBorderGold);
+        px(bx + bw - 4, by + bh - 4, 1, 1, pxBorderGold);
+
+        // 5. Золотые завитки и осенние пиксельные листики по 4 углам
+        // Верхний левый завиток + лист
+        px(bx - 1, by,     2, 2, pxOutline);
+        px(bx,     by,     1, 1, pxBorderGold);
+        px(bx + 3, by - 1, 3, 1, pxOutline);
+        px(bx + 4, by - 1, 2, 1, pxAutumn3);
+        px(bx - 1, by + 2, 1, 2, pxMoss);
+
+        // Верхний правый завиток + осенние листья
+        px(bx + bw - 1, by,     2, 2, pxOutline);
+        px(bx + bw - 1, by,     1, 1, pxBorderGold);
+        px(bx + bw - 7, by - 1, 4, 2, pxOutline);
+        px(bx + bw - 6, by - 1, 2, 1, pxAutumn1);
+        px(bx + bw - 4, by,     1, 1, pxAutumn3);
+
+        // Нижний левый завиток
+        px(bx - 1, by + bh - 2, 2, 2, pxOutline);
+        px(bx,     by + bh - 1, 1, 1, pxBorderGold);
+        px(bx + 2, by + bh,     3, 1, pxAutumn1);
+
+        // Нижний правый завиток + листик
+        px(bx + bw - 1, by + bh - 2, 2, 2, pxOutline);
+        px(bx + bw - 1, by + bh - 1, 1, 1, pxBorderGold);
+        px(bx + bw - 5, by + bh,     3, 1, pxBorderGold);
+        px(bx + bw - 2, by + bh,     2, 1, pxAutumn2);
+    }
+
+    // =========================================================================
+    // НАТИВНЫЙ C++20 ДВИЖОК БУФЕРА ОБМЕНА (bar_clip_helper)
     // =========================================================================
     property string clipType: "empty"
     property string lastClipLabel: ""
@@ -248,9 +289,7 @@ Scope {
     }
 
     function refreshClipType(): void {
-        if (!clipProbeProc.running) {
-            clipProbeProc.running = true;
-        }
+        if (!clipProbeProc.running) clipProbeProc.running = true;
     }
 
     Timer {
@@ -303,9 +342,7 @@ Scope {
         }
     }
 
-    Process {
-        id: clipSmartOpenProc
-    }
+    Process { id: clipSmartOpenProc }
 
     Process {
         id: clipShotProc
@@ -322,9 +359,7 @@ Scope {
         id: clipInboxProc
         command: [barRoot.clipHelperPath, "inbox"]
         onExited: function(exitCode) {
-            if (exitCode === 0) {
-                barRoot.emitClipFx("down", "SAVED", false);
-            }
+            if (exitCode === 0) barRoot.emitClipFx("down", "SAVED", false);
         }
     }
 
@@ -376,7 +411,7 @@ Scope {
     }
 
     // =========================================================================
-    // ИНСТАНСЫ ПАНЕЛИ НА КАЖДЫЙ МОНИТОР
+    // ГОРИЗОНТАЛЬНЫЙ ВЕРХНИЙ БАР НА КАЖДЫЙ МОНИТОР
     // =========================================================================
     Variants {
         model: Quickshell.screens
@@ -386,43 +421,38 @@ Scope {
             required property var modelData
             screen: modelData
 
-            // === ЕДИНЫЙ ИСТОЧНИК ИСТИНЫ ГЕОМЕТРИИ (Style Pack layout.bar.*) ===
-            readonly property bool isRightEdge: barRoot.isRightEdge
-            readonly property int islandWidth: barRoot.cfgIslandWidth
-            readonly property int islandMargin: barRoot.cfgIslandMargin
+            readonly property int barMargin: barRoot.cfgBarMargin
+            readonly property int plaqueHeight: 44
+            readonly property int visibleY: 4
+            readonly property int hiddenY: -84
             readonly property bool forceAutoHide: barRoot.cfgAutoHide
-            readonly property int islandVisibleX: isRightEdge ? Math.max(0, width - islandMargin - islandWidth) : islandMargin
-            readonly property int islandHiddenX: isRightEdge ? (width + 16) : -(islandWidth + 16)
-            readonly property real islandRadius: barRoot.uiRMul < 0.40
-                                                 ? Math.max(2, Math.round((islandWidth / 2) * (barRoot.uiRMul / 0.45)))
-                                                 : (islandWidth / 2)
 
-            // Прокси стиля и буфера для BarUp_UI / BarDown_UI
             readonly property var ui: barRoot
             readonly property string clipType: barRoot.clipType
 
             anchors {
-                left: !barWindow.isRightEdge
-                right: barWindow.isRightEdge
                 top: true
-                bottom: true
+                left: true
+                right: true
             }
 
-            implicitWidth: islandMargin + islandWidth + 8
+            // Высота с запасом под каменную арку и свисающие фонарики
+            implicitHeight: 78
             exclusiveZone: (SystemState.barVisible && !barWindow.effectiveAutoHide)
-                           ? (islandMargin + islandWidth)
+                           ? barRoot.cfgExclusiveH
                            : 0
             color: "transparent"
 
-            // Ноль фантомных зон: Wayland пропускает клики везде, кроме 2 капсул (+4px край в fullscreen/autoHide)
+            // Клики проходят сквозь пустые области между 3 островами
             mask: Region {
                 Region { item: topIsland }
+                Region { item: centerArch }
                 Region { item: bottomIsland }
                 Region {
-                    x: barWindow.isRightEdge ? Math.max(0, barWindow.width - 4) : 0
+                    x: 0
                     y: 0
-                    width: (barWindow.hasFullscreen || barWindow.forceAutoHide) ? 4 : 0
-                    height: barWindow.height
+                    width: barWindow.width
+                    height: (barWindow.hasFullscreen || barWindow.forceAutoHide) ? 4 : 0
                 }
             }
 
@@ -438,7 +468,6 @@ Scope {
                 onTriggered: barWindow.appeared = true
             }
 
-            // --- Мультимониторность и фокус монитора ---
             readonly property bool isFocusedMonitor: (!Hyprland.focusedMonitor || !barWindow.screen || Hyprland.focusedMonitor.name === barWindow.screen.name)
 
             property int _cachedWsId: 1
@@ -450,13 +479,12 @@ Scope {
             }
             readonly property int activeWsId: rawWsId > 0 ? rawWsId : _cachedWsId
 
-            // --- Единый однопроходный агрегатор wsSnapshot (O(1) чтение для всего бара) ---
             readonly property var wsSnapshot: {
                 const counts = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
                 const bestPrios = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
                 const bestGlyphs = ["", "", "", "", "", "", "", "", "", ""];
                 let hasFs = false;
-                let maxOcc = 4;
+                let maxOcc = 5;
 
                 if (Hyprland.toplevels && Hyprland.toplevels.values) {
                     const wins = Hyprland.toplevels.values;
@@ -483,9 +511,7 @@ Scope {
                     const list = Hyprland.workspaces.values;
                     for (let i = 0; i < list.length; i++) {
                         const ws = list[i];
-                        if (ws && ws.id > maxOcc && ws.id <= 9) {
-                            maxOcc = ws.id;
-                        }
+                        if (ws && ws.id > maxOcc && ws.id <= 9) maxOcc = ws.id;
                     }
                 }
                 return {
@@ -499,27 +525,12 @@ Scope {
             readonly property bool hasFullscreen: wsSnapshot.hasFullscreen
             readonly property int maxVisibleWs: Math.min(9, Math.max(wsSnapshot.maxOccupiedWs, activeWsId))
 
-            readonly property bool edgeRevealed: edgeHoverHandler.hovered || topIsland.containsPointer || bottomIsland.containsPointer
+            readonly property bool edgeRevealed: edgeHoverHandler.hovered || topIsland.containsPointer || centerArch.containsPointer || bottomIsland.containsPointer
             readonly property bool effectiveAutoHide: (hasFullscreen || forceAutoHide) && !edgeRevealed && !SystemState.osdVisible
             readonly property bool shown: barWindow.appeared && SystemState.barVisible && !effectiveAutoHide
 
-            onShownChanged: {
-                if (shown && hasFullscreen) {
-                    topIsland.triggerSheathGlint();
-                    bottomIsland.triggerSheathGlint();
-                }
-            }
-
             function wsHasWindows(wsId: int): bool {
                 return (wsId >= 1 && wsId <= 9) ? (wsSnapshot.counts[wsId] > 0) : false;
-            }
-
-            function wsWindowCount(wsId: int): int {
-                return (wsId >= 1 && wsId <= 9) ? wsSnapshot.counts[wsId] : 0;
-            }
-
-            function wsBestGlyph(wsId: int): string {
-                return (wsId >= 1 && wsId <= 9) ? wsSnapshot.bestGlyphs[wsId] : "";
             }
 
             function activeWindowMetadata(): string {
@@ -552,19 +563,14 @@ Scope {
                 }
             }
 
-            // Прокси-методы буфера обмена
-            function copyActiveWindowMeta(): void {
-                barRoot.copyTextToClipboard(activeWindowMetadata(), "up", "WIN", true);
-            }
+            function copyActiveWindowMeta(): void { barRoot.copyTextToClipboard(activeWindowMetadata(), "up", "WIN", true); }
             function copyWorkspaceList(wsId: int, windowsArr: var): void {
                 const pad = wsId < 10 ? ("0" + wsId) : String(wsId);
                 if (!windowsArr || windowsArr.length === 0) {
                     barRoot.copyTextToClipboard("WS " + pad + ": empty", "up", "LIST", false);
                     return;
                 }
-                const names = windowsArr.map(function(w) {
-                    return w.appClass + (w.title ? (" (" + w.title + ")") : "");
-                });
+                const names = windowsArr.map(function(w) { return w.appClass + (w.title ? (" (" + w.title + ")") : ""); });
                 barRoot.copyTextToClipboard("WS " + pad + ": " + names.join(", "), "up", "LIST", true);
             }
             function smartPaste(target: string): void { barRoot.smartPasteAction(target); }
@@ -573,40 +579,25 @@ Scope {
                 const vol = SystemState.muted ? "MUTE" : (SystemState.volume + "%");
                 const bat = SystemState.hasBattery ? (SystemState.batteryPercent + "% (" + SystemState.batteryStatus + ")") : "AC";
                 const net = (SystemState.wifiEnabled ? "WiFi:ON" : "WiFi:OFF") + (SystemState.vpnActive ? "+VPN" : "");
-                const snap = "WM: Hyprland | Layout: " + SystemState.layout +
-                             " | Vol: " + vol +
-                             " | Brt: " + SystemState.brightness + "%" +
-                             " | Power: " + SystemState.powerProfile +
-                             " | Bat: " + bat +
-                             " | Net: " + net;
-                barRoot.copyTextToClipboard(snap, "down", "SNAP", true);
+                barRoot.copyTextToClipboard("WM: Hyprland | Vol: " + vol + " | Brt: " + SystemState.brightness + "% | Power: " + SystemState.powerProfile + " | Bat: " + bat + " | Net: " + net, "down", "SNAP", true);
             }
             function searchPrimary(): void { barRoot.searchPrimarySelection(); }
-            function copyAccentHex(): void {
-                barRoot.copyTextToClipboard(barRoot.uiAccent.toString().toUpperCase(), "down", "HEX", false);
-            }
+            function copyAccentHex(): void { barRoot.copyTextToClipboard(barRoot.pxGoldBg.toString().toUpperCase(), "down", "HEX", false); }
             function appendClipInbox(): void { barRoot.appendClipToInbox(); }
             function wipeClipboard(): void { barRoot.wipeClipboard(); }
 
             Connections {
                 target: barRoot
                 function onClipboardFx(target, label, heavyImpact) {
-                    if (target === "up" || target === "both") {
-                        topIsland.triggerClipScan(label, heavyImpact);
-                    }
-                    if (target === "down" || target === "both") {
-                        bottomIsland.triggerClipScan(label, heavyImpact);
-                    }
+                    if (target === "up" || target === "both") topIsland.triggerClipNotice(label);
+                    if (target === "down" || target === "both") bottomIsland.triggerClipNotice(label);
                 }
             }
 
-            // 4px полоска-триггер у активного края (активна строго при hasFullscreen или autoHide)
+            // 4px верхний край для auto-hide / fullscreen
             Item {
-                anchors.left: barWindow.isRightEdge ? undefined : parent.left
-                anchors.right: barWindow.isRightEdge ? parent.right : undefined
-                anchors.top: parent.top
-                anchors.bottom: parent.bottom
-                width: 4
+                anchors { top: parent.top; left: parent.left; right: parent.right }
+                height: 4
                 visible: barWindow.hasFullscreen || barWindow.forceAutoHide
 
                 HoverHandler {
@@ -619,27 +610,25 @@ Scope {
                 id: barContent
                 anchors.fill: parent
                 readonly property var winRef: barWindow
-                readonly property real barFitScale: (height - 28 >= topIsland.height + bottomIsland.height)
-                                                    ? 1.0
-                                                    : Math.max(0.52, (height - 28) / Math.max(1, topIsland.height + bottomIsland.height))
-                opacity: barWindow.isFocusedMonitor ? 1.0 : 0.65
+                opacity: barWindow.isFocusedMonitor ? 1.0 : 0.72
                 Behavior on opacity {
                     enabled: !barRoot.perfMode
-                    NumberAnimation { duration: barRoot.uiDur(220); easing.type: barRoot.uiEaseStd }
+                    NumberAnimation { duration: barRoot.uiDur(200); easing.type: barRoot.uiEaseStd }
                 }
 
                 BarUp_UI {
                     id: topIsland
                     barWindow: barContent.winRef
-                    scale: barContent.barFitScale
-                    transformOrigin: barWindow.isRightEdge ? Item.TopRight : Item.TopLeft
+                }
+
+                BarCenter_UI {
+                    id: centerArch
+                    barWindow: barContent.winRef
                 }
 
                 BarDown_UI {
                     id: bottomIsland
                     barWindow: barContent.winRef
-                    scale: barContent.barFitScale
-                    transformOrigin: barWindow.isRightEdge ? Item.BottomRight : Item.BottomLeft
                 }
             }
         }

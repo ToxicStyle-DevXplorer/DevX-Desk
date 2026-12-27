@@ -88,10 +88,13 @@ ShellRoot {
             }
             return JSON.stringify({
                 activeStyle: Theme.uiStyleId,
+                isolation: Theme.activeStyleIsolation,
+                enabledSlots: Theme.activeStyleEnabledSlots,
+                disabledSlots: Theme.activeStyleDisabledSlots,
                 stylePacksLoaded: Theme.stylePacksLoaded,
                 packs: packs,
                 addons: styleAddonsHost.addonList(),
-                disabled: Theme.activeStyleDisabled,
+                disabled: Theme.activeStyleDisabledSlots,
                 overrides: Object.keys(Theme.activeStyleOverrides || {}),
                 errors: Theme.styleSlotErrors
             });
@@ -193,6 +196,10 @@ ShellRoot {
     IpcHandler {
         target: "filemanager"
         function _ensure(): var {
+            if (!Theme.isSlotEnabled("FileManager")) {
+                console.info("[StylePack] Slot disabled in active style:", "FileManager");
+                return null;
+            }
             if (!fileManagerLoader.when) {
                 fmUnloadTimer.stop();
                 fileManagerLoader.when = true;
@@ -204,6 +211,10 @@ ShellRoot {
             if (it) it.toggle();
         }
         function openPicker(filters: string, callbackId: string): void {
+            if (!Theme.isSlotEnabled("FileManager")) {
+                console.info("[StylePack] Slot disabled in active style:", "FileManager");
+                return;
+            }
             fmUnloadTimer.stop();
             fileManagerLoader.pendingPickerFilters = filters || "";
             fileManagerLoader.pendingPickerCallbackId = callbackId || "ipc";
@@ -288,6 +299,10 @@ ShellRoot {
     IpcHandler {
         target: "player"
         function _ensure(): var {
+            if (!Theme.isSlotEnabled("Player")) {
+                console.info("[StylePack] Slot disabled in active style:", "Player");
+                return null;
+            }
             if (!playerLoader.when) {
                 playerUnloadTimer.stop();
                 playerLoader.when = true;
@@ -356,6 +371,10 @@ ShellRoot {
     IpcHandler {
         target: "youtube"
         function _ensure(): var {
+            if (!Theme.isSlotEnabled("YouTube")) {
+                console.info("[StylePack] Slot disabled in active style:", "YouTube");
+                return null;
+            }
             if (!youtubeLoader.when) {
                 ytUnloadTimer.stop();
                 youtubeLoader.when = true;
@@ -399,6 +418,10 @@ ShellRoot {
     IpcHandler {
         target: "blueteeth"
         function _ensure(): var {
+            if (!Theme.isSlotEnabled("Network")) {
+                console.info("[StylePack] Slot disabled in active style:", "Network");
+                return null;
+            }
             if (!networkLoader.when) {
                 networkUnloadTimer.stop();
                 networkLoader.when = true;
@@ -495,6 +518,7 @@ ShellRoot {
     StyleSlot_UX {
         id: powerLoader
         slotName: "Power"
+        allowDisable: false
         when: false
         defaultComponent: Component { PowerMenu {} }
         readonly property bool hasBackgroundJob: item !== null && (item.timerRunning || item.watcherArmed || item.isGraceActive || item.keepAwake)
@@ -552,6 +576,10 @@ ShellRoot {
     IpcHandler {
         target: "network"
         function _ensure(): var {
+            if (!Theme.isSlotEnabled("Network")) {
+                console.info("[StylePack] Slot disabled in active style:", "Network");
+                return null;
+            }
             if (!networkLoader.when) {
                 networkUnloadTimer.stop();
                 networkLoader.when = true;
@@ -586,6 +614,10 @@ ShellRoot {
     IpcHandler {
         target: "audiomixer"
         function _ensure(): var {
+            if (!Theme.isSlotEnabled("AudioMixer")) {
+                console.info("[StylePack] Slot disabled in active style:", "AudioMixer");
+                return null;
+            }
             if (!audioMixerLoader.when) {
                 audioMixerUnloadTimer.stop();
                 audioMixerLoader.when = true;
@@ -620,6 +652,10 @@ ShellRoot {
     IpcHandler {
         target: "screentools"
         function _ensure(): var {
+            if (!Theme.isSlotEnabled("ScreenTools")) {
+                console.info("[StylePack] Slot disabled in active style:", "ScreenTools");
+                return null;
+            }
             if (!screenToolsLoader.when) {
                 screenToolsUnloadTimer.stop();
                 screenToolsLoader.when = true;
@@ -665,6 +701,10 @@ ShellRoot {
     IpcHandler {
         target: "devports"
         function _ensure(): var {
+            if (!Theme.isSlotEnabled("DevPorts")) {
+                console.info("[StylePack] Slot disabled in active style:", "DevPorts");
+                return null;
+            }
             if (!devPortsLoader.when) {
                 devPortsUnloadTimer.stop();
                 devPortsLoader.when = true;
@@ -699,6 +739,10 @@ ShellRoot {
     IpcHandler {
         target: "hardwarelab"
         function _ensure(): var {
+            if (!Theme.isSlotEnabled("HardwareLab")) {
+                console.info("[StylePack] Slot disabled in active style:", "HardwareLab");
+                return null;
+            }
             if (!hardwareLabLoader.when) {
                 hardwareLabUnloadTimer.stop();
                 hardwareLabLoader.when = true;
@@ -733,6 +777,10 @@ ShellRoot {
     IpcHandler {
         target: "agentdrawer"
         function _ensure(): var {
+            if (!Theme.isSlotEnabled("AgentDrawer")) {
+                console.info("[StylePack] Slot disabled in active style:", "AgentDrawer");
+                return null;
+            }
             if (!agentDrawerLoader.when) agentDrawerLoader.when = true;
             return agentDrawerLoader.item;
         }
@@ -751,6 +799,10 @@ ShellRoot {
     IpcHandler {
         target: "devicebridge"
         function _ensure(): var {
+            if (!Theme.isSlotEnabled("DeviceBridge")) {
+                console.info("[StylePack] Slot disabled in active style:", "DeviceBridge");
+                return null;
+            }
             if (!deviceBridgeLoader.when) {
                 deviceBridgeUnloadTimer.stop();
                 deviceBridgeLoader.when = true;
@@ -785,6 +837,10 @@ ShellRoot {
     IpcHandler {
         target: "dropshelf"
         function _dispatch(action: string, argPath: string): void {
+            if (!Theme.isSlotEnabled("DropShelf")) {
+                console.info("[StylePack] Slot disabled in active style:", "DropShelf");
+                return;
+            }
             dropShelfUnloadTimer.stop();
             if (dropShelfLoader.active && dropShelfLoader.item) {
                 dropShelfLoader.runAction(action, argPath);
@@ -851,6 +907,10 @@ ShellRoot {
     IpcHandler {
         target: "medialab"
         function _ensure(): var {
+            if (!Theme.isSlotEnabled("MediaLab")) {
+                console.info("[StylePack] Slot disabled in active style:", "MediaLab");
+                return null;
+            }
             if (!medialabLoader.when) {
                 medialabUnloadTimer.stop();
                 medialabLoader.when = true;
@@ -891,6 +951,10 @@ ShellRoot {
     IpcHandler {
         target: "vaultlab"
         function _dispatch(action: string): void {
+            if (!Theme.isSlotEnabled("VaultLab")) {
+                console.info("[StylePack] Slot disabled in active style:", "VaultLab");
+                return;
+            }
             vaultlabUnloadTimer.stop();
             if (vaultlabLoader.active && vaultlabLoader.item) {
                 vaultlabLoader.runAction(action);
@@ -955,6 +1019,10 @@ ShellRoot {
     IpcHandler {
         target: "activitypulse"
         function _dispatch(action: string, argInt: int): void {
+            if (!Theme.isSlotEnabled("ActivityPulse")) {
+                console.info("[StylePack] Slot disabled in active style:", "ActivityPulse");
+                return;
+            }
             activityPulseUnloadTimer.stop();
             if (activityPulseLoader.active && activityPulseLoader.item) {
                 activityPulseLoader.runAction(action, argInt);

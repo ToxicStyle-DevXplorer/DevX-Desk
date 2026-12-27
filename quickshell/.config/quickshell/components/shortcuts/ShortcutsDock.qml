@@ -26,19 +26,34 @@ Scope {
     readonly property string shortcutsCfgPath: homeDir + "/.config/quickshell/shortcuts.json"
     readonly property string helperBin: homeDir + "/.config/quickshell/scripts/shortcuts_helper"
 
-    // --- Dock Settings (live synced from devx-ui.json) ---
-    property string dockLaunchAnim: "katana_slash"  // kinetic_bounce | katana_slash | shatter_pulse | glitch_zoom | dock_off
-    property bool dockAnimStatic: false
-    property string dockHoverMode: "hybrid"         // jump | magnify | hybrid | static
-    property int dockIconSize: 46
-    property bool dockAutoHide: false
-    property real dockTransparency: -1              // -1 = default (~10%), 0.0 (opaque) .. 1.0 (fully transparent backing)
+    // --- Dock Settings (live synced from Theme._rawUiCfg & devx-ui.json — zero flash on style switch) ---
+    property bool _uiCfgReady: Boolean(Theme._rawUiCfg && Object.keys(Theme._rawUiCfg).length > 0)
+    property string dockLaunchAnim: (Theme._rawUiCfg && typeof Theme._rawUiCfg.dockLaunchAnim === "string" && Theme._rawUiCfg.dockLaunchAnim !== "") ? Theme._rawUiCfg.dockLaunchAnim : "katana_slash"
+    property bool dockAnimStatic: (Theme._rawUiCfg && typeof Theme._rawUiCfg.dockAnimStatic === "boolean") ? Theme._rawUiCfg.dockAnimStatic : false
+    property string dockHoverMode: (Theme._rawUiCfg && typeof Theme._rawUiCfg.dockHoverMode === "string" && Theme._rawUiCfg.dockHoverMode !== "") ? Theme._rawUiCfg.dockHoverMode : "hybrid"
+    property int dockIconSize: (Theme._rawUiCfg && typeof Theme._rawUiCfg.dockIconSize === "number") ? Math.max(34, Math.min(64, Math.round(Theme._rawUiCfg.dockIconSize))) : 46
+    property bool dockAutoHide: (Theme._rawUiCfg && typeof Theme._rawUiCfg.dockAutoHide === "boolean") ? Theme._rawUiCfg.dockAutoHide : false
+    property real dockTransparency: (Theme._rawUiCfg && typeof Theme._rawUiCfg.dockTransparency === "number") ? Theme._rawUiCfg.dockTransparency : -1
+
+    function applyUiCfg(d: var): void {
+        if (!d || typeof d !== "object") return;
+        if (typeof d.dockLaunchAnim === "string" && d.dockLaunchAnim !== "") dockRoot.dockLaunchAnim = d.dockLaunchAnim;
+        if (typeof d.dockAnimStatic === "boolean") dockRoot.dockAnimStatic = d.dockAnimStatic;
+        if (typeof d.dockHoverMode === "string" && d.dockHoverMode !== "") dockRoot.dockHoverMode = d.dockHoverMode;
+        if (typeof d.dockIconSize === "number") dockRoot.dockIconSize = Math.max(34, Math.min(64, Math.round(d.dockIconSize)));
+        if (typeof d.dockAutoHide === "boolean") dockRoot.dockAutoHide = d.dockAutoHide;
+        if (typeof d.dockTransparency === "number") dockRoot.dockTransparency = d.dockTransparency;
+        dockRoot._uiCfgReady = true;
+    }
 
     property var sty: Theme.resolveStyle("shortcuts")
     Connections {
         target: Theme
         function onComponentOverrideChanged(id: string): void {
-            if (id === "" || id === "shortcuts") dockRoot.sty = Theme.resolveStyle("shortcuts");
+            if (id === "" || id === "shortcuts") {
+                dockRoot.sty = Theme.resolveStyle("shortcuts");
+                dockRoot.applyUiCfg(Theme._rawUiCfg);
+            }
         }
     }
     readonly property bool dockOff: dockLaunchAnim === "dock_off"
@@ -623,13 +638,7 @@ Scope {
         onFileChanged: uiCfgReloadTimer.restart()
         onLoaded: {
             try {
-                let d = JSON.parse(text() || "{}");
-                if (typeof d.dockLaunchAnim === "string" && d.dockLaunchAnim !== "") dockRoot.dockLaunchAnim = d.dockLaunchAnim;
-                if (typeof d.dockAnimStatic === "boolean") dockRoot.dockAnimStatic = d.dockAnimStatic;
-                if (typeof d.dockHoverMode === "string" && d.dockHoverMode !== "") dockRoot.dockHoverMode = d.dockHoverMode;
-                if (typeof d.dockIconSize === "number") dockRoot.dockIconSize = Math.max(34, Math.min(64, Math.round(d.dockIconSize)));
-                if (typeof d.dockAutoHide === "boolean") dockRoot.dockAutoHide = d.dockAutoHide;
-                if (typeof d.dockTransparency === "number") dockRoot.dockTransparency = d.dockTransparency;
+                dockRoot.applyUiCfg(JSON.parse(text() || "{}"));
             } catch (e) {}
         }
     }
@@ -823,11 +832,12 @@ Scope {
             // Extra bottom clearance so indicators and decorative label never collide
             readonly property int dockBodyH: dockRoot.dockIconSize + 30
             readonly property int dockBottomMargin: 10
-            readonly property bool dockRevealed: !dockRoot.dockAutoHide || edgeSensorHover.hovered || capsuleHover.hovered || dockRoot.ctxMenuOpen || hideGraceTimer.running
+            readonly property bool dockRevealed: dockRoot._uiCfgReady && (!dockRoot.dockAutoHide || edgeSensorHover.hovered || capsuleHover.hovered || dockRoot.ctxMenuOpen || hideGraceTimer.running)
 
-            // Exclusion zone management: NEVER steals space when auto-hide or hidden!
-            WlrLayershell.exclusionMode: dockRoot.dockAutoHide ? ExclusionMode.Ignore : ExclusionMode.Normal
-            exclusiveZone: dockRoot.dockAutoHide ? 0 : (dockBodyH + dockBottomMargin + 4)
+            // Exclusion zone management: always keep ExclusionMode.Normal and set explicit 0 when auto-hide
+            // so Hyprland reliably clears reserved bottom space (ExclusionMode.Ignore sends -1 and can leave stale reserved zone).
+            WlrLayershell.exclusionMode: ExclusionMode.Normal
+            exclusiveZone: (!dockRoot._uiCfgReady || dockRoot.dockAutoHide) ? 0 : (dockBodyH + dockBottomMargin + 4)
 
             implicitHeight: dockBodyH + 220
             color: "transparent"
@@ -889,14 +899,15 @@ Scope {
                 id: dockHitBox
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.bottom: parent.bottom
-                anchors.bottomMargin: dockWin.dockRevealed ? dockWin.dockBottomMargin : -(dockWin.dockBodyH + 26)
+                anchors.bottomMargin: dockWin.dockRevealed ? dockWin.dockBottomMargin : -(height + 16)
                 width: dockShell.width
                 height: dockWin.dockBodyH + 34
+                visible: dockWin.dockRevealed || dockSlideAnim.running
                 z: 20
 
                 Behavior on anchors.bottomMargin {
                     enabled: dockRoot.animOk
-                    NumberAnimation { duration: dockRoot.sty.dur(220); easing.type: dockRoot.sty.easeStd }
+                    NumberAnimation { id: dockSlideAnim; duration: dockRoot.sty.dur(220); easing.type: dockRoot.sty.easeStd }
                 }
 
                 HoverHandler {

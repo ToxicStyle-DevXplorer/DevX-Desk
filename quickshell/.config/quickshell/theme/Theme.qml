@@ -81,7 +81,7 @@ QtObject {
     // Минимальный аварийный fallback на случай пустой/недоступной папки ~/.config/quickshell/styles/
     // Единый источник правды для всех 13 стилей (12 базовых + pixel + кастомные) — папка styles/<id>/style.json
     readonly property var _stylePresets: [
-        { id: "system", order: 1, name: "DevX System", sub: "Soft Editorial Manga", accent: "", r: 0.48, op: 0.95, card: 1.0, title: 24, font: "sans-serif", icon: "manga", sel: "manga", sw: "manga", anim: "manga", border: 1, dyn: false, isPack: false, layout: ({}), overrides: ({}), disabled: [], addons: [], assetsUrl: "", lockscreen: ({}),
+        { id: "system", order: 1, name: "DevX System", sub: "Soft Editorial Manga", accent: "", r: 0.48, op: 0.95, card: 1.0, title: 24, font: "sans-serif", icon: "manga", sel: "manga", sw: "manga", anim: "manga", border: 1, dyn: false, isPack: false, isolation: "inherit", enabledSlots: [], disabledSlots: [], disabled: [], layout: ({}), overrides: ({}), addons: [], assetsUrl: "", lockscreen: ({}),
           dark:  { bg: "#0f1014", surface: "#17181e", text: "#f2f2f5", dim: "#8e8e9a" },
           light: { bg: "#f6f4ef", surface: "#fcfbf9", text: "#18181b", dim: "#686873" } }
     ]
@@ -162,6 +162,13 @@ QtObject {
 
     function _mergePackOverBase(pack, base) {
         const b = base || _stylePresets[0];
+        const iso = (pack.isolation === "strict" || pack.isolation === "inherit")
+                    ? pack.isolation
+                    : (b.isolation === "strict" ? "strict" : "inherit");
+        const dis = Array.isArray(pack.disabledSlots)
+                    ? pack.disabledSlots
+                    : (Array.isArray(pack.disabled) ? pack.disabled : []);
+        const en = Array.isArray(pack.enabledSlots) ? pack.enabledSlots : [];
         return {
             id: String(pack.id),
             order: (typeof pack.order === "number") ? pack.order : 999999,
@@ -183,8 +190,11 @@ QtObject {
             dark: _mergePalette(b.dark, pack.dark),
             light: _mergePalette(b.light, pack.light),
             layout: _mergeLayout(b.layout, pack.layout),
+            isolation: iso,
+            enabledSlots: en,
+            disabledSlots: dis,
+            disabled: dis,
             overrides: (pack.overrides && typeof pack.overrides === "object") ? pack.overrides : ({}),
-            disabled: Array.isArray(pack.disabled) ? pack.disabled : [],
             addons: Array.isArray(pack.addons) ? pack.addons : [],
             assetsUrl: (typeof pack.assetsUrl === "string") ? pack.assetsUrl : "",
             lockscreen: (pack.lockscreen && typeof pack.lockscreen === "object") ? pack.lockscreen : ({}),
@@ -258,11 +268,25 @@ QtObject {
         return (root._uiSty && root._uiSty.overrides && typeof root._uiSty.overrides === "object") ? root._uiSty.overrides : ({});
     }
 
-    readonly property var activeStyleDisabled: {
+    readonly property string activeStyleIsolation: {
         const _g = root._globalStyleRev;
         const _r = root.stylePacksRev;
-        return (root._uiSty && Array.isArray(root._uiSty.disabled)) ? root._uiSty.disabled : [];
+        return (root._uiSty && root._uiSty.isolation === "strict") ? "strict" : "inherit";
     }
+
+    readonly property var activeStyleEnabledSlots: {
+        const _g = root._globalStyleRev;
+        const _r = root.stylePacksRev;
+        return (root._uiSty && Array.isArray(root._uiSty.enabledSlots)) ? root._uiSty.enabledSlots : [];
+    }
+
+    readonly property var activeStyleDisabledSlots: {
+        const _g = root._globalStyleRev;
+        const _r = root.stylePacksRev;
+        return (root._uiSty && Array.isArray(root._uiSty.disabledSlots)) ? root._uiSty.disabledSlots : [];
+    }
+
+    readonly property var activeStyleDisabled: activeStyleDisabledSlots
 
     readonly property var activeStyleAddons: {
         const _g = root._globalStyleRev;
@@ -276,17 +300,48 @@ QtObject {
         return (root._uiSty && typeof root._uiSty.assetsUrl === "string") ? root._uiSty.assetsUrl : "";
     }
 
-    function isSlotDisabled(slotName: string): bool {
+    // Безопасный реактивный доступ к пресету (никогда не возвращает undefined, избегает Object.create(null) QVariant-бага в Qt 6.12)
+    function presetFor(presetId: string): var {
+        const _r = root.stylePacksRev;
+        const _g = root._globalStyleRev;
+        const list = root.allStylePresets;
+        if (presetId && Array.isArray(list)) {
+            for (let i = 0; i < list.length; i++) {
+                if (list[i] && list[i].id === presetId) return list[i];
+            }
+        }
+        return (Array.isArray(list) && list.length > 0) ? list[0] : root._stylePresets[0];
+    }
+
+    function isProtectedSlot(slotName: string): bool {
+        if (!slotName) return false;
+        const low = String(slotName).toLowerCase();
+        return low === "settings" || low === "lockscreen" || low === "power";
+    }
+
+    function isSlotEnabled(slotName: string): bool {
         const _g = root._globalStyleRev;
         const _r = root.stylePacksRev;
-        if (!slotName || slotName === "") return false;
-        // Safety invariant: "Settings" can NEVER be disabled so the user cannot lock themselves out
-        if (String(slotName).toLowerCase() === "settings") return false;
-        const dis = root.activeStyleDisabled;
-        for (let i = 0; i < dis.length; i++) {
-            if (dis[i] === slotName) return true;
+        if (!slotName || slotName === "") return true;
+        // Anti-Lockout Guardrail: Settings, LockScreen и Power всегда доступны
+        if (root.isProtectedSlot(slotName)) return true;
+        if (root.activeStyleIsolation === "strict") {
+            if (root.styleOverrideUrl(slotName) !== "") return true;
+            const en = root.activeStyleEnabledSlots;
+            for (let i = 0; i < en.length; i++) {
+                if (en[i] === slotName) return true;
+            }
+            return false;
         }
-        return false;
+        const dis = root.activeStyleDisabledSlots;
+        for (let j = 0; j < dis.length; j++) {
+            if (dis[j] === slotName) return false;
+        }
+        return true;
+    }
+
+    function isSlotDisabled(slotName: string): bool {
+        return !root.isSlotEnabled(slotName);
     }
 
     function reportStyleError(key: string, msg: string): void {
@@ -535,15 +590,17 @@ QtObject {
         "#f59e0b", "#eab308", "#84cc16", "#1cb36b", "#14b8a6", "#06b6d4", "#64748b"
     ]
 
+    // Plain JS objects ({}) instead of Object.create(null) so Qt 6 QVariant marshals them cleanly across QML boundaries
     readonly property var _presetMap: {
-        const m = Object.create(null);
+        const _r = root.stylePacksRev;
+        const m = {};
         const list = root.allStylePresets;
         for (let i = 0; i < list.length; i++) m[list[i].id] = list[i];
         return m;
     }
 
     readonly property var _animMap: {
-        const m = Object.create(null);
+        const m = {};
         for (let i = 0; i < _animProfiles.length; i++) m[_animProfiles[i].id] = _animProfiles[i];
         return m;
     }

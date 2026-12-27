@@ -58,7 +58,37 @@ ShellRoot {
         "animProfile", "animSpeed", "overshootMul", "reduceMotion", "animWindow", "animTabs", "animHover", "tabAnimOverride", "perfMode"
     ]
 
-    readonly property var stylePresetMap: Theme._presetMap
+    // Standalone-безопасный загрузчик Style Packs (в `quickshell -p components/Launcher/...`
+    // относительный `import "../../theme"` попадает в qrc:/qs-blackhole, поэтому читаем паки напрямую из settings_helper)
+    readonly property var _fallbackPreset: ({
+        id: "system", name: "DevX System", accent: "", r: 0.48, op: 0.95, card: 1.0, font: "sans-serif",
+        icon: "manga", sel: "manga", sw: "manga", anim: "manga", border: 1, title: 24, dyn: false,
+        dark:  { bg: "#0f1014", surface: "#17181e", text: "#f2f2f5", dim: "#8e8e9a" },
+        light: { bg: "#f6f4ef", surface: "#fcfbf9", text: "#18181b", dim: "#686873" }
+    })
+    property var stylePresetMap: ({ "system": _fallbackPreset })
+
+    Process {
+        id: stylePacksProc
+        command: [root.homeDir + "/.config/quickshell/scripts/settings_helper", "--scan-styles"]
+        running: true
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    const arr = JSON.parse((text || "").trim() || "[]");
+                    if (Array.isArray(arr) && arr.length > 0) {
+                        const m = {};
+                        for (let i = 0; i < arr.length; i++) {
+                            const p = arr[i];
+                            if (p && p.id) m[p.id] = p;
+                        }
+                        if (!m["system"]) m["system"] = root._fallbackPreset;
+                        root.stylePresetMap = m;
+                    }
+                } catch (e) {}
+            }
+        }
+    }
 
     readonly property var animProfileMap: ({
         "oneui":   { id: "oneui",   mul: 1.0,  std: Easing.OutCubic, emph: Easing.OutBack,  ov: 1.15, tab: "slideUp", openScale: 0.92, openY: 0 },
@@ -84,7 +114,7 @@ ShellRoot {
     property color sysSubtext: "#9399B2"
     property color sysBorder: "#2E3244"
 
-    readonly property var sty: stylePresetMap[stylePreset] || Theme.allStylePresets[0]
+    readonly property var sty: stylePresetMap[stylePreset] || stylePresetMap["system"] || _fallbackPreset
     readonly property var mot: {
         const key = reduceMotion ? "minimal" : (animProfile === "auto" ? sty.anim : animProfile);
         return animProfileMap[key] || animProfileMap["oneui"];
@@ -319,9 +349,10 @@ ShellRoot {
     }
 
     Connections {
-        target: Theme
+        target: typeof Theme !== "undefined" ? Theme : null
+        ignoreUnknownSignals: true
         function onComponentOverrideChanged(id: string): void {
-            if ((id === "" || id === "launcher") && Theme._rawUiCfg && Object.keys(Theme._rawUiCfg).length > 0) {
+            if (typeof Theme !== "undefined" && (id === "" || id === "launcher") && Theme._rawUiCfg && Object.keys(Theme._rawUiCfg).length > 0) {
                 root.applyUiCfg(Theme._rawUiCfg);
             }
         }
@@ -1119,13 +1150,14 @@ ShellRoot {
     Loader {
         id: launcherStyleOverlayLoader
         property bool keepAlive: false
-        active: Theme.styleEditorOpen || keepAlive
+        active: (typeof Theme !== "undefined" && Theme.styleEditorOpen) || keepAlive
         source: active ? Qt.resolvedUrl("../Settings/ComponentStyleOverlay_UI.qml") : ""
     }
     Connections {
-        target: Theme
+        target: typeof Theme !== "undefined" ? Theme : null
+        ignoreUnknownSignals: true
         function onStyleEditorOpenChanged(): void {
-            if (Theme.styleEditorOpen) {
+            if (typeof Theme !== "undefined" && Theme.styleEditorOpen) {
                 launcherStyleUnloadTimer.stop();
                 launcherStyleOverlayLoader.keepAlive = true;
             } else {
@@ -1138,7 +1170,7 @@ ShellRoot {
         id: launcherStyleUnloadTimer
         interval: 450
         onTriggered: {
-            if (Theme.styleEditorOpen) return;
+            if (typeof Theme !== "undefined" && Theme.styleEditorOpen) return;
             if (launcherStyleOverlayLoader.item && launcherStyleOverlayLoader.item.windowOpacity > 0.01) {
                 interval = 100;
                 restart();

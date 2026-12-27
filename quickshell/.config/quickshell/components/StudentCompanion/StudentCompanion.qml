@@ -121,7 +121,11 @@ PanelWindow {
 
     // Computed design tokens (exact match with Settings.qml + SettingsKit_UI + Neovim TUI)
     readonly property string effectiveStylePreset: tuiQuickToggle ? "tui" : stylePreset
-    readonly property var sty: stylePresetMap[effectiveStylePreset] || Theme.allStylePresets[0]
+    readonly property var sty: {
+        const _r = Theme.stylePacksRev;
+        if (effectiveStylePreset === "tui") return _localTuiPreset;
+        return Theme.presetFor(effectiveStylePreset);
+    }
     readonly property bool isManga: effectiveStylePreset === "system"
     readonly property bool isTui: effectiveStylePreset === "tui"
     function subjectColor(idx: int): color {

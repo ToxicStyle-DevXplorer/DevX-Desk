@@ -187,7 +187,10 @@ PanelWindow {
         return m;
     }
 
-    readonly property var sty: stylePresetMap[stylePreset] || Theme.allStylePresets[0]
+    readonly property var sty: {
+        const _r = Theme.stylePacksRev;
+        return Theme.presetFor(stylePreset);
+    }
     readonly property var mot: animProfileMap[reduceMotion ? "minimal" : (animProfile === "auto" ? sty.anim : animProfile)] || animProfiles[0]
     readonly property int nowHour: new Date(nowMs).getHours()
     readonly property bool isDark: colorMode === "dark" || (colorMode === "auto" && inRange(nowHour, autoDarkFrom, autoDarkTo))

@@ -66,8 +66,37 @@ ShellRoot {
         "animProfile", "animSpeed", "overshootMul", "reduceMotion", "animWindow", "animTabs", "animHover", "tabAnimOverride", "perfMode"
     ]
 
-    // Единый источник правды — Theme._presetMap (все 13+ Style Packs из styles/<id>/)
-    readonly property var stylePresetMap: Theme._presetMap
+    // Standalone-безопасный загрузчик Style Packs (в `quickshell -p components/Clipboard/...`
+    // относительный `import "../../theme"` попадает в qrc:/qs-blackhole, поэтому читаем паки напрямую из settings_helper)
+    readonly property var _fallbackPreset: ({
+        id: "system", name: "DevX System", accent: "", r: 0.48, op: 0.95, card: 1.0, font: "sans-serif",
+        icon: "manga", sel: "manga", sw: "manga", anim: "manga", border: 1, title: 24, dyn: false,
+        dark:  { bg: "#0f1014", surface: "#17181e", text: "#f2f2f5", dim: "#8e8e9a" },
+        light: { bg: "#f6f4ef", surface: "#fcfbf9", text: "#18181b", dim: "#686873" }
+    })
+    property var stylePresetMap: ({ "system": _fallbackPreset })
+
+    Process {
+        id: stylePacksProc
+        command: [(Quickshell.env("HOME") || "") + "/.config/quickshell/scripts/settings_helper", "--scan-styles"]
+        running: true
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    const arr = JSON.parse((text || "").trim() || "[]");
+                    if (Array.isArray(arr) && arr.length > 0) {
+                        const m = {};
+                        for (let i = 0; i < arr.length; i++) {
+                            const p = arr[i];
+                            if (p && p.id) m[p.id] = p;
+                        }
+                        if (!m["system"]) m["system"] = root._fallbackPreset;
+                        root.stylePresetMap = m;
+                    }
+                } catch (e) {}
+            }
+        }
+    }
 
     readonly property var animProfileMap: ({
         "oneui":   { id: "oneui",   mul: 1.0,  std: Easing.OutCubic, emph: Easing.OutBack,  ov: 1.15, tab: "slideUp", openScale: 0.92, openY: 0 },
@@ -84,7 +113,7 @@ ShellRoot {
         "off":     { id: "off",     mul: 0.0,  std: Easing.Linear,   emph: Easing.Linear,   ov: 0.0,  tab: "none",    openScale: 1.0,  openY: 0 }
     })
 
-    readonly property var sty: stylePresetMap[stylePreset] || Theme.allStylePresets[0]
+    readonly property var sty: stylePresetMap[stylePreset] || stylePresetMap["system"] || _fallbackPreset
     readonly property string _motKey: reduceMotion ? "minimal" : (animProfile === "auto" ? sty.anim : animProfile)
     readonly property var mot: animProfileMap[_motKey] || animProfileMap["oneui"]
     readonly property bool isDark: colorMode === "dark" || (colorMode === "auto" && inRange(nowHour, autoDarkFrom, autoDarkTo))
@@ -107,7 +136,8 @@ ShellRoot {
                 : { bg: Qt.hsla(h, 0.45, 0.965, 1), surface: Qt.hsla(h, 0.40, 0.905, 1), text: Qt.hsla(h, 0.30, 0.11, 1), dim: Qt.hsla(h, 0.12, 0.38, 1) };
         }
         if (sty.id === "system" && isDark) return { bg: sysBgBase, surface: sysBgCard, text: sysText, dim: sysSubtext };
-        return isDark ? sty.dark : sty.light;
+        return isDark ? (sty.dark || { bg: "#0f1014", surface: "#17181e", text: "#f2f2f5", dim: "#8e8e9a" })
+                      : (sty.light || { bg: "#f6f4ef", surface: "#fcfbf9", text: "#18181b", dim: "#686873" });
     }
 
     readonly property color cBgBase: pal.bg
@@ -225,9 +255,10 @@ ShellRoot {
     }
 
     Connections {
-        target: Theme
+        target: typeof Theme !== "undefined" ? Theme : null
+        ignoreUnknownSignals: true
         function onComponentOverrideChanged(id: string): void {
-            if ((id === "" || id === "clipboard") && Theme._rawUiCfg && Object.keys(Theme._rawUiCfg).length > 0) {
+            if (typeof Theme !== "undefined" && (id === "" || id === "clipboard") && Theme._rawUiCfg && Object.keys(Theme._rawUiCfg).length > 0) {
                 root.applyUiCfg(Theme._rawUiCfg);
             }
         }
@@ -1294,13 +1325,14 @@ ShellRoot {
     Loader {
         id: clipboardStyleOverlayLoader
         property bool keepAlive: false
-        active: Theme.styleEditorOpen || keepAlive
+        active: (typeof Theme !== "undefined" && Theme.styleEditorOpen) || keepAlive
         source: active ? Qt.resolvedUrl("../Settings/ComponentStyleOverlay_UI.qml") : ""
     }
     Connections {
-        target: Theme
+        target: typeof Theme !== "undefined" ? Theme : null
+        ignoreUnknownSignals: true
         function onStyleEditorOpenChanged(): void {
-            if (Theme.styleEditorOpen) {
+            if (typeof Theme !== "undefined" && Theme.styleEditorOpen) {
                 clipboardStyleUnloadTimer.stop();
                 clipboardStyleOverlayLoader.keepAlive = true;
             } else {
@@ -1313,7 +1345,7 @@ ShellRoot {
         id: clipboardStyleUnloadTimer
         interval: 450
         onTriggered: {
-            if (Theme.styleEditorOpen) return;
+            if (typeof Theme !== "undefined" && Theme.styleEditorOpen) return;
             if (clipboardStyleOverlayLoader.item && clipboardStyleOverlayLoader.item.windowOpacity > 0.01) {
                 interval = 100;
                 restart();

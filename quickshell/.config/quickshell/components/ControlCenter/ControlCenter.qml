@@ -92,7 +92,10 @@ PanelWindow {
         return (0.299 * c.r + 0.587 * c.g + 0.114 * c.b) > 0.56 ? "#0e0f12" : "#f5f5f7";
     }
 
-    readonly property var uiSty: stylePresetMap[stylePreset] || Theme.allStylePresets[0]
+    readonly property var uiSty: {
+        const _r = Theme.stylePacksRev;
+        return Theme.presetFor(stylePreset);
+    }
     readonly property var uiMot: animProfileMap[reduceMotion ? "minimal" : (animProfile === "auto" ? uiSty.anim : animProfile)] || animProfileMap["manga"]
     readonly property bool uiIsDark: colorMode === "dark" || (colorMode === "auto" && inRange(nowHour, autoDarkFrom, autoDarkTo))
     readonly property bool uiIsManga: stylePreset === "system" || iconStyle === "manga" || selStyle === "manga"

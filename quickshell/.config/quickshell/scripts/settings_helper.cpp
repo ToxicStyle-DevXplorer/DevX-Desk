@@ -1060,16 +1060,22 @@ bool load_single_style_pack(const fs::path& pack_dir, json& out_pack) {
         pack["extends"] = "";
     }
 
-    // Resolve overrides: auto-discover overrides/*.qml + explicit style.json overrides map
+    // Resolve overrides: auto-discover overrides/<Slot>.qml AND overrides/<Slot>/<Slot>.qml + explicit style.json overrides map
     json resolved_overrides = json::object();
     fs::path ov_dir = pack_can / "overrides";
     if (fs::is_directory(ov_dir, ec)) {
         for (const auto& ov_e : fs::directory_iterator(ov_dir, fs::directory_options::skip_permission_denied, ec)) {
-            if (!ov_e.is_regular_file(ec) || ov_e.path().extension() != ".qml") continue;
-            std::string slot = ov_e.path().stem().string();
-            if (!is_valid_slot_name(slot)) continue;
-            std::string url = safe_resolve_qml_url(pack_can, "overrides/" + ov_e.path().filename().string());
-            if (!url.empty()) resolved_overrides[slot] = url;
+            if (ov_e.is_regular_file(ec) && ov_e.path().extension() == ".qml") {
+                std::string slot = ov_e.path().stem().string();
+                if (!is_valid_slot_name(slot)) continue;
+                std::string url = safe_resolve_qml_url(pack_can, "overrides/" + ov_e.path().filename().string());
+                if (!url.empty()) resolved_overrides[slot] = url;
+            } else if (ov_e.is_directory(ec)) {
+                std::string slot = ov_e.path().filename().string();
+                if (!is_valid_slot_name(slot)) continue;
+                std::string url = safe_resolve_qml_url(pack_can, "overrides/" + slot + "/" + slot + ".qml");
+                if (!url.empty()) resolved_overrides[slot] = url;
+            }
         }
     }
     if (j.contains("overrides") && j["overrides"].is_object()) {
@@ -1081,18 +1087,44 @@ bool load_single_style_pack(const fs::path& pack_dir, json& out_pack) {
     }
     pack["overrides"] = std::move(resolved_overrides);
 
-    // Resolve disabled slots (strictly forbid disabling "Settings")
-    json resolved_disabled = json::array();
-    std::unordered_set<std::string> seen_disabled;
-    if (j.contains("disabled") && j["disabled"].is_array()) {
-        for (const auto& item : j["disabled"]) {
+    // Resolve isolation mode ("strict" | "inherit" | "" for inherited via extends)
+    std::string isolation_mode;
+    if (j.contains("isolation") && j["isolation"].is_string()) {
+        std::string iso = to_lower(trim(j["isolation"].get<std::string>()));
+        if (iso == "strict" || iso == "inherit") isolation_mode = std::move(iso);
+    }
+    pack["isolation"] = isolation_mode;
+
+    // Resolve enabledSlots[] (whitelist used when isolation == "strict")
+    json resolved_enabled = json::array();
+    std::unordered_set<std::string> seen_enabled;
+    if (j.contains("enabledSlots") && j["enabledSlots"].is_array()) {
+        for (const auto& item : j["enabledSlots"]) {
             if (!item.is_string()) continue;
             std::string slot = trim(item.get<std::string>());
             if (!is_valid_slot_name(slot)) continue;
-            if (to_lower(slot) == "settings") continue;
-            if (seen_disabled.insert(slot).second) resolved_disabled.push_back(std::move(slot));
+            if (seen_enabled.insert(slot).second) resolved_enabled.push_back(std::move(slot));
         }
     }
+    pack["enabledSlots"] = std::move(resolved_enabled);
+
+    // Resolve disabledSlots[] (merges disabledSlots and legacy disabled; strictly forbids disabling Settings/LockScreen/Power)
+    json resolved_disabled = json::array();
+    std::unordered_set<std::string> seen_disabled;
+    auto collect_disabled = [&](const char* key) {
+        if (!j.contains(key) || !j[key].is_array()) return;
+        for (const auto& item : j[key]) {
+            if (!item.is_string()) continue;
+            std::string slot = trim(item.get<std::string>());
+            if (!is_valid_slot_name(slot)) continue;
+            std::string low = to_lower(slot);
+            if (low == "settings" || low == "lockscreen" || low == "power") continue;
+            if (seen_disabled.insert(slot).second) resolved_disabled.push_back(std::move(slot));
+        }
+    };
+    collect_disabled("disabledSlots");
+    collect_disabled("disabled");
+    pack["disabledSlots"] = resolved_disabled;
     pack["disabled"] = std::move(resolved_disabled);
 
     // Resolve addons[] (new custom QML components isolated to this Concept Pack)

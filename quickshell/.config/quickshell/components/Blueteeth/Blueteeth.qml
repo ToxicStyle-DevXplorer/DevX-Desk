@@ -87,7 +87,10 @@ PanelWindow {
     function fs(n: real): int { return Math.max(8, Math.round(n * fontScale)); }
     function dur(ms: int): int { return perfMode ? 0 : Math.round(ms * durMul); }
 
-    readonly property var sty: stylePresetMap[stylePreset] || Theme.allStylePresets[0]
+    readonly property var sty: {
+        const _r = Theme.stylePacksRev;
+        return Theme.presetFor(stylePreset);
+    }
     readonly property string _motKey: reduceMotion ? "minimal" : (animProfile === "auto" ? sty.anim : animProfile)
     readonly property var mot: animProfileMap[_motKey] || animProfileMap["manga"]
     readonly property bool editFx: !reduceMotion && !perfMode && durMul > 0

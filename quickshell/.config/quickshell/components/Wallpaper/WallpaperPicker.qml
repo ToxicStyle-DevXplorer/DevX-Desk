@@ -106,7 +106,10 @@ PanelWindow {
         "off":     { id: "off",     mul: 0.0,  std: Easing.Linear,   emph: Easing.Linear,   ov: 0.0,  tab: "none",    openScale: 1.0,  openY: 0 }
     })
 
-    readonly property var sty: stylePresetMap[stylePreset] || Theme.allStylePresets[0]
+    readonly property var sty: {
+        const _r = Theme.stylePacksRev;
+        return Theme.presetFor(stylePreset);
+    }
     readonly property string effectiveAnimId: reduceMotion ? "minimal" : (animProfile === "auto" ? sty.anim : animProfile)
     readonly property var mot: animProfileMap[effectiveAnimId] || animProfileMap["oneui"]
     readonly property bool isDark: colorMode === "dark" || (colorMode === "auto" && inRange(nowHour, autoDarkFrom, autoDarkTo))
@@ -326,13 +329,26 @@ PanelWindow {
 
     readonly property var modalContentItem: modalContentLoader.item
 
+    property var _wsByBase: ({})
+
+    function pathBaseName(p: string): string {
+        if (!p) return "";
+        const s = p.lastIndexOf("/");
+        return s >= 0 ? p.slice(s + 1) : p;
+    }
+
     function rebuildWsReverseMap(): void {
         const rev = Object.create(null);
+        const revBase = Object.create(null);
         for (let k in wsWallpaperMap) {
             const p = wsWallpaperMap[k];
-            if (p && !rev[p]) rev[p] = k;
+            if (!p) continue;
+            if (!rev[p]) rev[p] = k;
+            const b = pathBaseName(p);
+            if (b && !revBase[b]) revBase[b] = k;
         }
         _wsByPath = rev;
+        _wsByBase = revBase;
     }
 
     onWsWallpaperMapChanged: rebuildWsReverseMap()
@@ -537,6 +553,10 @@ PanelWindow {
                 isRestoringWallIndex = true;
                 currentIndex = foundIdx;
                 isRestoringWallIndex = false;
+            } else if (foundIdx === -1 && wallpapers.length > 0 && currentIndex !== 0) {
+                isRestoringWallIndex = true;
+                currentIndex = 0;
+                isRestoringWallIndex = false;
             }
         }
 
@@ -545,11 +565,11 @@ PanelWindow {
     }
 
     function preferredRememberedWall(): string {
-        if (lastSelectedWall !== "") return lastSelectedWall;
         const wsKey = (Hyprland.focusedWorkspace && Hyprland.focusedWorkspace.id) ? String(Hyprland.focusedWorkspace.id) : "";
         if (wsKey !== "" && wsWallpaperMap[wsKey]) return wsWallpaperMap[wsKey];
+        if (currentSystemWall !== "") return currentSystemWall;
         if (defaultGlobalWallpaper !== "") return defaultGlobalWallpaper;
-        return currentSystemWall;
+        return lastSelectedWall;
     }
 
     function restoreLastWallpaperIndex(): void {
@@ -561,6 +581,18 @@ PanelWindow {
             if (wallpapers[i] && wallpapers[i].path === target) {
                 idx = i;
                 break;
+            }
+        }
+        // Fallback по имени файла (на случай симлинков ~/Pictures/LiveWallpapers -> repo)
+        if (idx === -1) {
+            const targetBase = pathBaseName(target);
+            if (targetBase !== "") {
+                for (let i = 0; i < wallpapers.length; i++) {
+                    if (wallpapers[i] && pathBaseName(wallpapers[i].path) === targetBase) {
+                        idx = i;
+                        break;
+                    }
+                }
             }
         }
         if (idx >= 0) {
@@ -660,7 +692,6 @@ PanelWindow {
             if (allWallpapers.length === 0) indexCacheView.reload();
             currentWallView.reload();
             loadWsBindings();
-            restoreLastWallpaperIndex();
             startScan();
             Qt.callLater(function() { if (wallWindow.visible) keyScope.forceActiveFocus(); });
         } else {
@@ -1008,6 +1039,14 @@ PanelWindow {
             }
         } else {
             defaultGlobalWallpaper = path;
+            // Если на текущем воркспейсе была локальная привязка — снимаем её,
+            // чтобы при возврате на этот воркспейс не откатывало обратно на старые обои
+            const activeWsKey = Hyprland.focusedWorkspace ? String(Hyprland.focusedWorkspace.id) : "";
+            if (activeWsKey !== "" && wsWallpaperMap[activeWsKey] !== undefined) {
+                const nextMap = Object.assign({}, wsWallpaperMap);
+                delete nextMap[activeWsKey];
+                wsWallpaperMap = nextMap;
+            }
             saveWsBindings();
             dispatchWallpaperBackend(path, nPos, false, currentTransition, false);
         }
@@ -1049,7 +1088,10 @@ PanelWindow {
     }
 
     function workspaceForPath(p: string): string {
-        return (p && _wsByPath[p]) ? _wsByPath[p] : "";
+        if (!p) return "";
+        if (_wsByPath[p]) return _wsByPath[p];
+        const b = pathBaseName(p);
+        return (b && _wsByBase[b]) ? _wsByBase[b] : "";
     }
 
     function closeSearchOrPicker(): void {

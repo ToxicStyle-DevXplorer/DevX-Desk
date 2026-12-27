@@ -645,11 +645,21 @@ Flickable {
                                     icon: "\uf1b2"
                                     stamp: "[ SANDBOX // CONCEPT ]"
 
+                                    readonly property bool isStrict: Theme.activeStyleIsolation === "strict"
                                     readonly property var ovKeys: {
                                         const _r = Theme.stylePacksRev;
                                         return Object.keys(Theme.activeStyleOverrides || {});
                                     }
-                                    readonly property var disList: Theme.activeStyleDisabled
+                                    readonly property var enList: Theme.activeStyleEnabledSlots
+                                    readonly property var disList: Theme.activeStyleDisabledSlots
+                                    readonly property var strictActiveList: {
+                                        const out = [];
+                                        for (let i = 0; i < ovKeys.length; i++) out.push(ovKeys[i]);
+                                        for (let j = 0; j < enList.length; j++) {
+                                            if (out.indexOf(enList[j]) === -1) out.push(enList[j]);
+                                        }
+                                        return out;
+                                    }
                                     readonly property var addonList: Theme.activeStyleAddons
                                     readonly property var errEntries: {
                                         const _er = Theme.styleSlotErrorsRev;
@@ -701,7 +711,45 @@ Flickable {
                                         }
                                     }
 
-                                    // Overrides & Disabled сводка
+                                    // Режим изоляции Concept Pack (STRICT SANDBOX / INHERIT)
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 8
+
+                                        Rectangle {
+                                            Layout.preferredHeight: 22
+                                            Layout.preferredWidth: isoBadgeTxt.implicitWidth + 14
+                                            radius: host.r(6)
+                                            color: activeConceptCard.isStrict ? Qt.alpha(host.accent, 0.18) : host.glass(host.cText, 0.08)
+                                            border.width: 1
+                                            border.color: activeConceptCard.isStrict ? host.accent : host.glass(host.cText, 0.18)
+
+                                            Text {
+                                                id: isoBadgeTxt
+                                                anchors.centerIn: parent
+                                                text: activeConceptCard.isStrict ? "STRICT SANDBOX" : "INHERIT"
+                                                textFormat: Text.PlainText
+                                                color: activeConceptCard.isStrict ? host.accent : host.cTextDim
+                                                font.family: Theme.uiFontMono
+                                                font.pixelSize: 9
+                                                font.bold: true
+                                            }
+                                        }
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: activeConceptCard.isStrict
+                                                  ? "Only overrides/, enabledSlots[], addons[] + protected (Settings, LockScreen, Power) are mounted"
+                                                  : "All built-in DevX-Desk slots active except disabledSlots[]"
+                                            textFormat: Text.PlainText
+                                            color: host.cTextDim
+                                            font.family: host.fontUi
+                                            font.pixelSize: host.fs(10)
+                                            elide: Text.ElideRight
+                                        }
+                                    }
+
+                                    // Overrides & Active/Disabled сводка
                                     RowLayout {
                                         Layout.fillWidth: true
                                         spacing: 10
@@ -758,7 +806,9 @@ Flickable {
                                                 spacing: 4
 
                                                 Text {
-                                                    text: "DISABLED SLOTS (" + activeConceptCard.disList.length + ")"
+                                                    text: activeConceptCard.isStrict
+                                                          ? ("ACTIVE SLOTS (" + activeConceptCard.strictActiveList.length + " + 3 protected)")
+                                                          : ("DISABLED SLOTS (" + activeConceptCard.disList.length + ")")
                                                     textFormat: Text.PlainText
                                                     color: host.cTextDim
                                                     font.family: Theme.uiFontMono
@@ -768,11 +818,13 @@ Flickable {
 
                                                 Text {
                                                     Layout.fillWidth: true
-                                                    text: activeConceptCard.disList.length > 0
-                                                          ? activeConceptCard.disList.join(", ")
-                                                          : "None (all slots active)"
+                                                    text: activeConceptCard.isStrict
+                                                          ? ((activeConceptCard.strictActiveList.length > 0 ? (activeConceptCard.strictActiveList.join(", ") + " · ") : "") + "Settings, LockScreen, Power")
+                                                          : (activeConceptCard.disList.length > 0 ? activeConceptCard.disList.join(", ") : "None (all slots active)")
                                                     textFormat: Text.PlainText
-                                                    color: activeConceptCard.disList.length > 0 ? host.cDanger : host.cTextDim
+                                                    color: activeConceptCard.isStrict
+                                                           ? host.accent
+                                                           : (activeConceptCard.disList.length > 0 ? host.cDanger : host.cTextDim)
                                                     font.family: Theme.uiFontMono
                                                     font.pixelSize: 10
                                                     wrapMode: Text.WordWrap

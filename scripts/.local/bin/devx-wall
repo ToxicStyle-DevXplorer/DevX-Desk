@@ -3,9 +3,20 @@ WALL="$1"
 [ -z "$WALL" ] || [ ! -f "$WALL" ] && exit 1
 
 mkdir -p ~/.config/kitty ~/.config/fuzzel ~/.cache ~/.cache/devx-wall-thumbs
-PREV_WALL="$(cat ~/.cache/devx-current-wall 2>/dev/null || true)"
 MPV_SOCK="${XDG_RUNTIME_DIR:-/tmp}/devx-mpvpaper.sock"
-echo "$WALL" > ~/.cache/devx-current-wall
+LOCK_FILE="${XDG_RUNTIME_DIR:-/tmp}/devx-wall.lock"
+
+# Сериализуем параллельные вызовы devx-wall (например, быстрое переключение воркспейсов),
+# чтобы не плодить конкурирующие процессы mpvpaper / awww
+if command -v flock >/dev/null 2>&1; then
+    exec 9>"$LOCK_FILE"
+    flock -w 4 9 || true
+fi
+
+PREV_WALL="$(cat ~/.cache/devx-current-wall 2>/dev/null || true)"
+if [ "${DEVX_ONLY_MATUGEN:-0}" != "1" ]; then
+    echo "$WALL" > ~/.cache/devx-current-wall
+fi
 
 TRANSITION="${DEVX_TRANSITION_TYPE:-grow}"
 POS="${DEVX_TRANSITION_POS:-0.5,0.5}"
@@ -27,9 +38,15 @@ stop_proc_wait() {
     local proc="$1"
     if pgrep -x "$proc" >/dev/null 2>&1; then
         pkill -x "$proc" 2>/dev/null || true
-        for _ in $(seq 1 20); do
-            pgrep -x "$proc" >/dev/null 2>&1 || break
+        for _ in $(seq 1 15); do
+            pgrep -x "$proc" >/dev/null 2>&1 || return 0
             sleep 0.03
+        done
+        # Fallback SIGKILL, если mpvpaper/демон завис на GPU-контексте
+        pkill -9 -x "$proc" 2>/dev/null || true
+        for _ in $(seq 1 10); do
+            pgrep -x "$proc" >/dev/null 2>&1 || break
+            sleep 0.02
         done
     fi
 }
@@ -59,14 +76,16 @@ if [ "$IS_VIDEO" -eq 1 ]; then
     fi
 fi
 
-ln -sf "$STATIC_IMG" ~/.cache/devx-current-wall.img
+if [ "${DEVX_ONLY_MATUGEN:-0}" != "1" ]; then
+    ln -sf "$STATIC_IMG" ~/.cache/devx-current-wall.img
+fi
 
 # 1. Установка видео-обоев или статичных/GIF обоев через mpvpaper / awww / swww / swaybg / hyprpaper
 SKIP_WALL_APPLY=0
 if [ "${DEVX_FORCE_WALL:-0}" != "1" ] && [ "$PREV_WALL" = "$WALL" ]; then
-    if [ "$IS_VIDEO" -eq 1 ] && pgrep -x mpvpaper >/dev/null 2>&1 && [ -S "$MPV_SOCK" ]; then
+    if [ "$IS_VIDEO" -eq 1 ] && [ "$(pgrep -cx mpvpaper 2>/dev/null || echo 0)" -eq 1 ] && [ -S "$MPV_SOCK" ]; then
         SKIP_WALL_APPLY=1
-    elif [ "$IS_VIDEO" -eq 0 ] && [ "${DEVX_SKIP_MATUGEN:-0}" = "1" ] && (pgrep -x awww-daemon >/dev/null 2>&1 || pgrep -x swww-daemon >/dev/null 2>&1 || pgrep -x swaybg >/dev/null 2>&1 || pgrep -x hyprpaper >/dev/null 2>&1); then
+    elif [ "$IS_VIDEO" -eq 0 ] && [ "${DEVX_SKIP_MATUGEN:-0}" = "1" ] && ! pgrep -x mpvpaper >/dev/null 2>&1 && (pgrep -x awww-daemon >/dev/null 2>&1 || pgrep -x swww-daemon >/dev/null 2>&1 || pgrep -x swaybg >/dev/null 2>&1 || pgrep -x hyprpaper >/dev/null 2>&1); then
         SKIP_WALL_APPLY=1
     fi
 fi

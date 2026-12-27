@@ -226,10 +226,13 @@ quickshell/.config/quickshell/styles/
    - Сканирует `~/.config/quickshell/styles/*/style.json` за **< 5 мс** (13 паков) без спавна Python; `--resolve-style-pack <id>` резолвит один конкретный пак за ~1–2 мс.
    - Игнорирует папки, начинающиеся с `_` (например `_template`) и `.`.
    - Проверяет валидность `id` (`^[a-z0-9][a-z0-9_-]{0,47}$`) и безопасность всех путей через `fs::canonical` (**жёстко запрещены `..`, `\`, абсолютные пути и выход за пределы папки пака**).
-   - Собирает `overrides` (автообнаружение `overrides/*.qml` + явные пути), `disabled[]` (принудительно фильтрует `"Settings"`), `addons[]` (`mode: persistent|onDemand`, `defaultOpen`, `enabled`, `url`), `lockscreen.exclusive[]`, `assetsUrl` (`assets/`), сохраняет `order` и сортирует по `(order, id)`.
+   - Собирает `overrides` (автообнаружение `overrides/<Slot>.qml` и `overrides/<Slot>/<Slot>.qml` + явные пути), `isolation` (`"strict"` | `"inherit"`), `enabledSlots[]`, `disabledSlots[]` (принудительно фильтрует защищённые `"Settings"`, `"LockScreen"`, `"Power"`), `addons[]` (`mode: persistent|onDemand`, `defaultOpen`, `enabled`, `url`), `lockscreen.exclusive[]`, `assetsUrl` (`assets/`), сохраняет `order` и сортирует по `(order, id)`.
 2. **Единый источник правды (`theme/Theme.qml`):**
-   - `_stylePresets` оставлен только как минимальный аварийный fallback (`system`). Все 13 базовых стилей (`system`..`lite` + `pixel`) и пользовательские паки загружаются из `styles/` в `Theme.allStylePresets` (с заменой при совпадении `id`, без дублей).
+   - `_stylePresets` оставлен только как минимальный аварийный fallback (`system`). Все 13 базовых стилей (`system`..`lite` + `pixel`) и пользовательские паки загружаются из `styles/` в `Theme.allStylePresets` (с заменой при совпадении `id`, без дублей). Доступ к пресету из всех модулей (включая standalone-окна) идёт через реактивный `Theme.presetFor(presetId)` (гарантированный non-null fallback и обычный JS `{}` вместо `Object.create(null)` для Qt 6 `QVariant`).
    - Рекурсивное наследование `"extends"` работает **между любыми файловыми паками** (глубина до 8, защита от циклов, глубокое слияние `layout`).
+   - Режим изоляции (`Theme.isSlotEnabled(slotName)`):
+     - **`"isolation": "strict"`** (включён в `pixel`): монтируются **только** слоты из `overrides/`, белого списка `enabledSlots[]`, `addons[]` и защищённые слоты (`Settings`, `LockScreen`, `Power`); все остальные модули размонтируются (`active: false`, `source: ""`, `0%` CPU/RAM), а IPC-вызовы отключённых слотов чисто игнорируются.
+     - **`"isolation": "inherit"`** (по умолчанию для 12 базовых стилей): активны все слоты, кроме перечисленных в `disabledSlots[]`.
    - Публичный API Concept Packs:
      - `stylePacksLoaded`, `stylePackChanged()`, `reloadStylePacks()`
      - `styleProp(path, fallback)`, `stylePropFor(moduleId, path, fallback)`, `styleOverrideUrl(slotName)`

@@ -77,7 +77,10 @@ PanelWindow {
         "off":     { id: "off",     mul: 0.0,  std: Easing.Linear,   emph: Easing.Linear,   ov: 0.0,  tab: "none",    openScale: 1.0,  openY: 0 }
     })
 
-    readonly property var sty: stylePresetMap[stylePreset] || Theme.allStylePresets[0]
+    readonly property var sty: {
+        const _r = Theme.stylePacksRev;
+        return Theme.presetFor(stylePreset);
+    }
     readonly property var mot: {
         const key = reduceMotion ? "minimal" : (animProfile === "auto" ? sty.anim : animProfile)
         return animProfileMap[key] || animProfileMap["oneui"]
