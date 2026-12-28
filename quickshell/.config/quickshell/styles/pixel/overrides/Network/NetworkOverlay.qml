@@ -18,6 +18,13 @@ PanelWindow {
     property bool _btTabLoaded: false
     property bool _vpnTabLoaded: false
 
+    // Состояние анимации переключения вкладок (закладка)
+    property int _curTab: 0
+    property int _prevTab: 0
+    property bool _tabAnimRunning: false
+    property real _tabUnfurl: 1.0
+    property real _bookmarkPop: 1.0
+
     signal sparkUpdated()
     signal scrollWifiRequested(int idx)
 
@@ -78,6 +85,24 @@ PanelWindow {
     function r(n: real): int { return Math.round(n); }
     function d(ms: int): int { return allowAnims ? ms : 0; }
     function fs(n: real): int { return Math.round(n); }
+
+    function _tabColor(idx: int): color {
+        if (idx === 1) return "#4679B5";
+        if (idx === 2) return "#C88A30";
+        return "#639642";
+    }
+
+    function _tabColorLight(idx: int): color {
+        if (idx === 1) return "#78AFE6";
+        if (idx === 2) return "#F0BD68";
+        return "#96C470";
+    }
+
+    function _tabColorDark(idx: int): color {
+        if (idx === 1) return "#294F7A";
+        if (idx === 2) return "#855519";
+        return "#3D6324";
+    }
 
     // Состояние сети
     property bool nmcliOk: true
@@ -156,16 +181,24 @@ PanelWindow {
     }
 
     function openTab(idx: int): void {
-        mainTab = (idx === 1 || idx === 2) ? idx : 0;
-        if (mainTab === 1) _btTabLoaded = true;
-        if (mainTab === 2) _vpnTabLoaded = true;
+        const target = (idx === 1 || idx === 2) ? idx : 0;
         if (!overlayVisible) {
+            _prevTab = target;
+            _curTab = target;
+            _tabAnimRunning = false;
+            _tabUnfurl = 1.0;
+            _bookmarkPop = 1.0;
+            mainTab = target;
+            if (mainTab === 1) _btTabLoaded = true;
+            if (mainTab === 2) _vpnTabLoaded = true;
             overlayVisible = true;
             animShown = true;
             errorText = "";
             armForget("");
             openRefreshTimer.restart();
             Qt.callLater(() => { if (root.overlayVisible) keyCatcher.forceActiveFocus(); });
+        } else {
+            mainTab = target;
         }
     }
 
@@ -183,6 +216,10 @@ PanelWindow {
         forgetResetTimer.stop();
         panicResetTimer.stop();
         sparkTimer.stop();
+        tabRevealAnim.stop();
+        _tabAnimRunning = false;
+        _tabUnfurl = 1.0;
+        _bookmarkPop = 1.0;
         panicArmed = false;
         overlayVisible = false;
         animShown = false;
@@ -194,6 +231,49 @@ PanelWindow {
     onMainTabChanged: {
         if (mainTab === 1) _btTabLoaded = true;
         else if (mainTab === 2) _vpnTabLoaded = true;
+
+        if (!overlayVisible || !allowAnims || mainTab === _curTab) {
+            _prevTab = mainTab;
+            _curTab = mainTab;
+            _tabAnimRunning = false;
+            _tabUnfurl = 1.0;
+            _bookmarkPop = 1.0;
+            return;
+        }
+
+        _prevTab = _curTab;
+        _curTab = mainTab;
+        tabRevealAnim.stop();
+        _tabAnimRunning = true;
+        _tabUnfurl = 0.0;
+        _bookmarkPop = 0.0;
+        tabRevealAnim.start();
+    }
+
+    ParallelAnimation {
+        id: tabRevealAnim
+        onFinished: {
+            root._tabAnimRunning = false;
+            root._tabUnfurl = 1.0;
+            root._bookmarkPop = 1.0;
+        }
+        NumberAnimation {
+            target: root
+            property: "_tabUnfurl"
+            from: 0.0
+            to: 1.0
+            duration: root.d(320)
+            easing.type: Easing.OutCubic
+        }
+        NumberAnimation {
+            target: root
+            property: "_bookmarkPop"
+            from: 0.0
+            to: 1.0
+            duration: root.d(420)
+            easing.type: Easing.OutBack
+            easing.overshoot: 1.35
+        }
     }
 
     function applyState(data: var): void {
@@ -467,6 +547,7 @@ PanelWindow {
         forgetResetTimer.stop();
         panicResetTimer.stop();
         sparkTimer.stop();
+        tabRevealAnim.stop();
         helperProc.running = false;
         qrProc.running = false;
         btDockProc.running = false;
@@ -527,25 +608,22 @@ PanelWindow {
             }
         }
 
-        // Затемнение фона
+        // Подложка на случай анимации появления
         Rectangle {
             anchors.fill: parent
             color: root.cBackdrop
             opacity: winBox.opacity
-            MouseArea { anchors.fill: parent; onClicked: root.close() }
         }
 
-        // Основное окно в деревянной рамке
+        // Основное полноэкранное окно в деревянной рамке
         Item {
             id: winBox
-            width: Math.min(1060, Math.max(820, parent.width - 48))
-            height: Math.min(670, Math.max(580, parent.height - 48))
-            anchors.centerIn: parent
+            anchors.fill: parent
 
             opacity: root.animShown ? 1.0 : 0.0
-            scale: root.animShown ? 1.0 : 0.96
+            scale: root.animShown ? 1.0 : 0.985
             Behavior on opacity { NumberAnimation { id: winOpacityAnim; duration: root.d(170); easing.type: Easing.OutCubic } }
-            Behavior on scale { NumberAnimation { duration: root.d(200); easing.type: Easing.OutBack; easing.overshoot: 0.6 } }
+            Behavior on scale { NumberAnimation { duration: root.d(200); easing.type: Easing.OutCubic } }
 
             MouseArea { anchors.fill: parent }
 
@@ -553,7 +631,61 @@ PanelWindow {
                 anchors.fill: parent
                 frameThickness: 12
                 headerSplitY: 224
+                outerRadius: 0
+                showPixelLeaves: true
                 z: 0
+            }
+
+            // Пиксельная кнопка закрытия (справа вверху, мимо листьев)
+            Item {
+                id: closeBtn
+                width: 28
+                height: 28
+                anchors.top: parent.top
+                anchors.right: parent.right
+                anchors.topMargin: 28
+                anchors.rightMargin: 32
+                z: 10
+
+                Rectangle {
+                    anchors.fill: parent
+                    anchors.topMargin: closeMa.pressed ? 2 : 0
+                    radius: 0
+                    color: closeMa.containsMouse ? "#C94E3C" : "#8B5A2B"
+                    border.width: 2
+                    border.color: "#2C180B"
+
+                    Rectangle {
+                        anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
+                        anchors.margins: 2; height: 2
+                        color: closeMa.containsMouse ? "#EB8070" : "#B47B42"
+                    }
+                    Rectangle {
+                        visible: !closeMa.pressed
+                        anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
+                        anchors.margins: 2; height: 2
+                        color: closeMa.containsMouse ? "#802418" : "#5C3717"
+                    }
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: "✕"
+                        textFormat: Text.PlainText
+                        renderType: Text.QtRendering
+                        font.family: root.fMono
+                        font.pixelSize: 12
+                        font.bold: true
+                        color: "#FFF8E6"
+                    }
+                }
+
+                MouseArea {
+                    id: closeMa
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.close()
+                }
             }
 
             // Внутренняя область окна
@@ -582,16 +714,16 @@ PanelWindow {
 
                     // Левая панель телеметрии
                     WindmillTelemetry_UI {
-                        Layout.preferredWidth: 256
+                        Layout.preferredWidth: Math.round(Math.min(300, Math.max(256, winBox.width * 0.21)))
                         Layout.fillHeight: true
                         host: root
                     }
 
-                    // Правая пергаментная панель (контент вкладок + нижний док)
+                    // Правая пергаментная панель (контент вкладок + нижний пиксельный док)
                     Rectangle {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
-                        radius: 6
+                        radius: 0
                         color: "#F5E9CE"
                         border.width: 2
                         border.color: "#4A2E17"
@@ -599,10 +731,31 @@ PanelWindow {
                         Rectangle {
                             anchors.fill: parent
                             anchors.margins: 4
-                            radius: 4
+                            radius: 0
                             color: "transparent"
                             border.width: 1
                             border.color: "#C9B38B"
+                        }
+
+                        // Небольшой торчащий корешок активной закладки сверху (не перекрывает кнопки)
+                        Rectangle {
+                            anchors.top: parent.top
+                            anchors.topMargin: 2
+                            anchors.right: parent.right
+                            anchors.rightMargin: 24
+                            width: 28
+                            height: Math.round(8 + 2 * Math.max(0, Math.min(1.5, root._bookmarkPop)))
+                            radius: 0
+                            color: root._tabColor(root.mainTab)
+                            border.width: 1
+                            border.color: "#2E1A0C"
+                            z: 4
+
+                            Rectangle {
+                                anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
+                                anchors.margins: 1; height: 2
+                                color: root._tabColorLight(root.mainTab)
+                            }
                         }
 
                         ColumnLayout {
@@ -610,152 +763,405 @@ PanelWindow {
                             anchors.margins: 12
                             spacing: 10
 
-                            // Область активной вкладки
+                            // Область активной вкладки с анимацией раскрытия в виде закладки
                             Item {
+                                id: tabStage
                                 Layout.fillWidth: true
                                 Layout.fillHeight: true
+                                clip: true
 
-                                WindmillWifiPanel_UI {
-                                    id: wifiPanel
-                                    anchors.fill: parent
-                                    visible: root.mainTab === 0
-                                    host: root
+                                // 0: Network (Wi-Fi)
+                                Item {
+                                    id: wifiWrap
+                                    readonly property bool isIncoming: root._tabAnimRunning && root.mainTab === 0
+                                    readonly property bool isOutgoing: root._tabAnimRunning && root._prevTab === 0
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.top: parent.top
+                                    height: isIncoming ? Math.round(tabStage.height * root._tabUnfurl) : tabStage.height
+                                    visible: root.mainTab === 0 || isOutgoing
+                                    z: root.mainTab === 0 ? 2 : (isOutgoing ? 1 : 0)
+                                    clip: isIncoming
+
+                                    Rectangle {
+                                        visible: wifiWrap.isIncoming
+                                        width: tabStage.width
+                                        height: tabStage.height
+                                        color: "#F5E9CE"
+                                    }
+
+                                    WindmillWifiPanel_UI {
+                                        id: wifiPanel
+                                        width: tabStage.width
+                                        height: tabStage.height
+                                        y: wifiWrap.isIncoming ? Math.round((1.0 - root._tabUnfurl) * -18) : 0
+                                        host: root
+                                    }
                                 }
 
-                                Loader {
-                                    id: bluetoothTabLoader
-                                    anchors.fill: parent
-                                    active: root.overlayVisible && (root.mainTab === 1 || root._btTabLoaded)
-                                    visible: root.mainTab === 1
-                                    sourceComponent: Component {
-                                        BluetoothTab_UX {
-                                            host: root
-                                            tabActive: root.overlayVisible && root.mainTab === 1
+                                // 1: Bluetooth
+                                Item {
+                                    id: btWrap
+                                    readonly property bool isIncoming: root._tabAnimRunning && root.mainTab === 1
+                                    readonly property bool isOutgoing: root._tabAnimRunning && root._prevTab === 1
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.top: parent.top
+                                    height: isIncoming ? Math.round(tabStage.height * root._tabUnfurl) : tabStage.height
+                                    visible: root.mainTab === 1 || isOutgoing
+                                    z: root.mainTab === 1 ? 2 : (isOutgoing ? 1 : 0)
+                                    clip: isIncoming
+
+                                    Rectangle {
+                                        visible: btWrap.isIncoming
+                                        width: tabStage.width
+                                        height: tabStage.height
+                                        color: "#F5E9CE"
+                                    }
+
+                                    Loader {
+                                        id: bluetoothTabLoader
+                                        width: tabStage.width
+                                        height: tabStage.height
+                                        y: btWrap.isIncoming ? Math.round((1.0 - root._tabUnfurl) * -18) : 0
+                                        active: root.overlayVisible && (root.mainTab === 1 || root._btTabLoaded || btWrap.isOutgoing)
+                                        sourceComponent: Component {
+                                            BluetoothTab_UX {
+                                                host: root
+                                                tabActive: root.overlayVisible && root.mainTab === 1
+                                            }
                                         }
                                     }
                                 }
 
-                                Loader {
-                                    anchors.fill: parent
-                                    active: root.overlayVisible && (root.mainTab === 2 || root._vpnTabLoaded)
-                                    visible: root.mainTab === 2
-                                    sourceComponent: Component {
-                                        VpnHubTab_UI {
-                                            host: root
-                                            tabActive: root.overlayVisible && root.mainTab === 2
+                                // 2: VPN Hub
+                                Item {
+                                    id: vpnWrap
+                                    readonly property bool isIncoming: root._tabAnimRunning && root.mainTab === 2
+                                    readonly property bool isOutgoing: root._tabAnimRunning && root._prevTab === 2
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.top: parent.top
+                                    height: isIncoming ? Math.round(tabStage.height * root._tabUnfurl) : tabStage.height
+                                    visible: root.mainTab === 2 || isOutgoing
+                                    z: root.mainTab === 2 ? 2 : (isOutgoing ? 1 : 0)
+                                    clip: isIncoming
+
+                                    Rectangle {
+                                        visible: vpnWrap.isIncoming
+                                        width: tabStage.width
+                                        height: tabStage.height
+                                        color: "#F5E9CE"
+                                    }
+
+                                    Loader {
+                                        width: tabStage.width
+                                        height: tabStage.height
+                                        y: vpnWrap.isIncoming ? Math.round((1.0 - root._tabUnfurl) * -18) : 0
+                                        active: root.overlayVisible && (root.mainTab === 2 || root._vpnTabLoaded || vpnWrap.isOutgoing)
+                                        sourceComponent: Component {
+                                            VpnHubTab_UI {
+                                                host: root
+                                                tabActive: root.overlayVisible && root.mainTab === 2
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Скользящий край закладки с пиксельным хвостом при переключении вкладок
+                                Item {
+                                    visible: root._tabAnimRunning
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    y: Math.round(tabStage.height * root._tabUnfurl) - 4
+                                    height: 6
+                                    z: 6
+
+                                    // Тень под раскрывающейся страницей
+                                    Rectangle {
+                                        anchors.left: parent.left
+                                        anchors.right: parent.right
+                                        anchors.top: parent.bottom
+                                        height: 6
+                                        color: Qt.rgba(0.18, 0.11, 0.05, 0.22 * (1.0 - root._tabUnfurl))
+                                    }
+
+                                    // Цветная кромка ленты закладки
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        radius: 0
+                                        color: root._tabColor(root.mainTab)
+                                        border.width: 1
+                                        border.color: "#2E1A0C"
+                                        opacity: 1.0 - Math.max(0, (root._tabUnfurl - 0.82) / 0.18)
+
+                                        Rectangle {
+                                            anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
+                                            anchors.margins: 1; height: 1
+                                            color: root._tabColorLight(root.mainTab)
+                                        }
+                                    }
+
+                                    // Пиксельный язычок закладки (ласточкин хвост)
+                                    Canvas {
+                                        id: bookmarkTail
+                                        width: 28
+                                        height: 30
+                                        anchors.right: parent.right
+                                        anchors.rightMargin: 12
+                                        anchors.top: parent.top
+                                        anchors.topMargin: -2
+                                        antialiasing: false
+                                        property color fillCol: root._tabColor(root.mainTab)
+                                        onFillColChanged: requestPaint()
+                                        Component.onCompleted: requestPaint()
+
+                                        onPaint: {
+                                            const ctx = getContext("2d");
+                                            ctx.clearRect(0, 0, width, height);
+                                            const px = 2;
+                                            const w = Math.floor(width / px);
+                                            const h = Math.floor(height / px);
+                                            for (let y = 0; y < h; y++) {
+                                                for (let x = 0; x < w; x++) {
+                                                    const dy = y - (h - 5);
+                                                    if (dy > 0) {
+                                                        const distFromCenter = Math.abs(x - (w - 1) / 2);
+                                                        if (distFromCenter < dy * 1.15) continue;
+                                                    }
+                                                    const isEdge = (
+                                                        x === 0 || x === w - 1 || y === 0 || y === h - 1 ||
+                                                        (dy >= 0 && Math.abs(x - (w - 1) / 2) < (dy + 1) * 1.15)
+                                                    );
+                                                    if (isEdge) {
+                                                        ctx.fillStyle = "#2E1A0C";
+                                                    } else if (x === 1 || x === 2) {
+                                                        ctx.fillStyle = Qt.lighter(fillCol, 1.25).toString();
+                                                    } else if (x === w - 2) {
+                                                        ctx.fillStyle = Qt.darker(fillCol, 1.28).toString();
+                                                    } else {
+                                                        ctx.fillStyle = fillCol.toString();
+                                                    }
+                                                    ctx.fillRect(x * px, y * px, px, px);
+                                                }
+                                            }
                                         }
                                     }
                                 }
                             }
 
-                            // 3. Нижний док (Bluetooth + Аудиовыходы + Громкость + PANIC KILL ALL VPN)
+                            // 3. Нижний док в пиксельном стиле (Bluetooth + Аудиовыходы + Громкость + PANIC KILL ALL VPN)
                             Rectangle {
                                 Layout.fillWidth: true
-                                Layout.preferredHeight: 54
-                                radius: 6
-                                color: "#EFE0BE"
-                                border.width: 1
-                                border.color: "#C4AC82"
+                                Layout.preferredHeight: 58
+                                radius: 0
+                                color: "#E9D6B0"
+                                border.width: 2
+                                border.color: "#4A2E17"
+
+                                // Верхняя светлая и нижняя тёмная пиксельная фаска панели
+                                Rectangle {
+                                    anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
+                                    anchors.margins: 2; height: 2; color: "#F8EED8"
+                                }
+                                Rectangle {
+                                    anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
+                                    anchors.margins: 2; height: 2; color: "#C4AC82"
+                                }
+
+                                // Угловые пиксельные точки-заклёпки
+                                Rectangle { x: 4; y: 4; width: 2; height: 2; color: "#8B5A2B" }
+                                Rectangle { x: parent.width - 6; y: 4; width: 2; height: 2; color: "#8B5A2B" }
+                                Rectangle { x: 4; y: parent.height - 6; width: 2; height: 2; color: "#8B5A2B" }
+                                Rectangle { x: parent.width - 6; y: parent.height - 6; width: 2; height: 2; color: "#8B5A2B" }
 
                                 RowLayout {
                                     anchors.fill: parent
-                                    anchors.leftMargin: 8
-                                    anchors.rightMargin: 8
-                                    spacing: 8
+                                    anchors.leftMargin: 10
+                                    anchors.rightMargin: 10
+                                    spacing: 10
 
                                     // Карточка подключённого Bluetooth-устройства
-                                    Rectangle {
+                                    Item {
                                         Layout.preferredHeight: 40
-                                        Layout.preferredWidth: 162
-                                        radius: 5
-                                        color: "#F8EED8"
-                                        border.width: 1
-                                        border.color: "#C9B48B"
+                                        Layout.preferredWidth: 196
 
-                                        RowLayout {
+                                        Rectangle {
                                             anchors.fill: parent
-                                            anchors.leftMargin: 8
-                                            anchors.rightMargin: 8
-                                            spacing: 7
+                                            anchors.topMargin: btCardMa.pressed ? 2 : 0
+                                            radius: 0
+                                            color: btCardMa.containsMouse ? "#FFF7E3" : "#F8EED8"
+                                            border.width: 2
+                                            border.color: "#4A2E17"
 
-                                            Text {
-                                                text: "󰂯"
-                                                textFormat: Text.PlainText
-                                                renderType: Text.QtRendering
-                                                font.family: root.fMono
-                                                font.pixelSize: 16
-                                                color: "#3F73AF"
+                                            Rectangle {
+                                                anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
+                                                anchors.margins: 2; height: 2; color: "#FFFDF5"
                                             }
-                                            ColumnLayout {
-                                                Layout.fillWidth: true
-                                                spacing: 1
-                                                Text {
-                                                    Layout.fillWidth: true
-                                                    elide: Text.ElideRight
-                                                    text: root.dockBtDevice ? root.dockBtDevice.name : "Bluetooth"
-                                                    textFormat: Text.PlainText
-                                                    renderType: Text.QtRendering
-                                                    font.family: root.fDisplay
-                                                    font.pixelSize: 11
-                                                    font.bold: true
-                                                    color: "#2E1A0C"
+                                            Rectangle {
+                                                visible: !btCardMa.pressed
+                                                anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
+                                                anchors.margins: 2; height: 2; color: "#D3BE97"
+                                            }
+
+                                            RowLayout {
+                                                anchors.fill: parent
+                                                anchors.leftMargin: 7
+                                                anchors.rightMargin: 8
+                                                spacing: 8
+
+                                                // Пиксельный значок-щит Bluetooth
+                                                Rectangle {
+                                                    Layout.preferredWidth: 26
+                                                    Layout.preferredHeight: 26
+                                                    radius: 0
+                                                    color: root.dockBtDevice ? "#4679B5" : "#DFCFAF"
+                                                    border.width: 2
+                                                    border.color: root.dockBtDevice ? "#294F7A" : "#6B4E2E"
+
+                                                    Rectangle {
+                                                        anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
+                                                        anchors.margins: 2; height: 2
+                                                        color: root.dockBtDevice ? "#78AFE6" : "#F5E9CE"
+                                                    }
+
+                                                    Text {
+                                                        anchors.centerIn: parent
+                                                        text: "󰂯"
+                                                        textFormat: Text.PlainText
+                                                        renderType: Text.QtRendering
+                                                        font.family: root.fMono
+                                                        font.pixelSize: 13
+                                                        color: root.dockBtDevice ? "#FFFDF5" : "#4A311B"
+                                                    }
                                                 }
-                                                Text {
+
+                                                ColumnLayout {
                                                     Layout.fillWidth: true
-                                                    elide: Text.ElideRight
-                                                    text: root.dockBtDevice
-                                                          ? ((root.dockBtDevice.battery !== undefined && root.dockBtDevice.battery !== null
-                                                              ? (root.dockBtDevice.battery + "% · ") : "") + "CONNECTED")
-                                                          : "NO DEVICE"
-                                                    textFormat: Text.PlainText
-                                                    renderType: Text.QtRendering
-                                                    font.family: root.fMono
-                                                    font.pixelSize: 9
-                                                    font.bold: root.dockBtDevice !== null
-                                                    color: root.dockBtDevice ? "#538632" : "#7A6344"
+                                                    spacing: 2
+
+                                                    Text {
+                                                        Layout.fillWidth: true
+                                                        elide: Text.ElideRight
+                                                        text: root.dockBtDevice ? root.dockBtDevice.name : "Bluetooth"
+                                                        textFormat: Text.PlainText
+                                                        renderType: Text.QtRendering
+                                                        font.family: root.fDisplay
+                                                        font.pixelSize: 11
+                                                        font.bold: true
+                                                        color: "#2E1A0C"
+                                                    }
+
+                                                    RowLayout {
+                                                        Layout.fillWidth: true
+                                                        spacing: 5
+
+                                                        Text {
+                                                            Layout.fillWidth: true
+                                                            elide: Text.ElideRight
+                                                            text: root.dockBtDevice
+                                                                  ? ((root.dockBtDevice.battery !== undefined && root.dockBtDevice.battery !== null
+                                                                      ? (root.dockBtDevice.battery + "% · ") : "") + "CONNECTED")
+                                                                  : "NO DEVICE"
+                                                            textFormat: Text.PlainText
+                                                            renderType: Text.QtRendering
+                                                            font.family: root.fMono
+                                                            font.pixelSize: 9
+                                                            font.bold: root.dockBtDevice !== null
+                                                            color: root.dockBtDevice ? "#538632" : "#7A6344"
+                                                        }
+
+                                                        // Мини пиксель-бар батареи
+                                                        Row {
+                                                            visible: Boolean(root.dockBtDevice && root.dockBtDevice.battery !== undefined && root.dockBtDevice.battery !== null)
+                                                            spacing: 0
+                                                            Rectangle {
+                                                                width: 20; height: 7; radius: 0
+                                                                color: "#D3BE97"; border.width: 1; border.color: "#2E1A0C"
+                                                                Rectangle {
+                                                                    anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
+                                                                    anchors.margins: 1
+                                                                    width: {
+                                                                        const b = root.dockBtDevice ? Number(root.dockBtDevice.battery || 0) : 0;
+                                                                        return Math.round((Math.max(0, Math.min(100, b)) / 100) * 18 / 2) * 2;
+                                                                    }
+                                                                    color: (root.dockBtDevice && Number(root.dockBtDevice.battery) <= 20) ? "#BA3B2C" : "#6D9C48"
+                                                                }
+                                                            }
+                                                            Rectangle {
+                                                                width: 2; height: 3; anchors.verticalCenter: parent.verticalCenter
+                                                                color: "#2E1A0C"
+                                                            }
+                                                        }
+                                                    }
                                                 }
                                             }
                                         }
 
                                         MouseArea {
+                                            id: btCardMa
                                             anchors.fill: parent
+                                            hoverEnabled: true
                                             cursorShape: Qt.PointingHandCursor
                                             onClicked: root.mainTab = 1
                                         }
                                     }
 
-                                    // Переключатели аудиовыходов (Laptop / External / Buds4 Pro)
+                                    // Пиксельные кнопки аудиовыходов
                                     Row {
-                                        spacing: 5
+                                        spacing: 6
                                         Repeater {
                                             model: root.dockSinks
-                                            delegate: Rectangle {
+                                            delegate: Item {
                                                 id: sinkBtn
                                                 required property var modelData
-                                                readonly property bool isDef: Boolean(modelData && modelData.isDefault)
-                                                height: 28
-                                                width: Math.min(92, Math.ceil(sinkLbl.implicitWidth) + 16)
-                                                radius: 5
-                                                color: isDef ? "#4A81BC" : "#F3E5C4"
-                                                border.width: 1.5
-                                                border.color: isDef ? "#294F7A" : "#6B4E2E"
+                                                readonly property bool isDef: Boolean(sinkBtn.modelData && sinkBtn.modelData.isDefault)
+                                                height: 32
+                                                width: Math.min(winBox.width >= 1200 ? 156 : 108, Math.ceil(sinkLbl.implicitWidth) + 22)
 
-                                                Text {
-                                                    id: sinkLbl
-                                                    anchors.centerIn: parent
-                                                    width: parent.width - 10
-                                                    horizontalAlignment: Text.AlignHCenter
-                                                    elide: Text.ElideRight
-                                                    text: sinkBtn.modelData ? sinkBtn.modelData.name : ""
-                                                    textFormat: Text.PlainText
-                                                    renderType: Text.QtRendering
-                                                    font.family: root.fDisplay
-                                                    font.pixelSize: 10
-                                                    font.bold: true
-                                                    color: sinkBtn.isDef ? "#FFFDF5" : "#36200F"
-                                                }
-                                                MouseArea {
+                                                Rectangle {
                                                     anchors.fill: parent
+                                                    anchors.topMargin: sinkMa.pressed ? 2 : 0
+                                                    radius: 0
+                                                    color: sinkBtn.isDef
+                                                           ? "#4A81BC"
+                                                           : (sinkMa.containsMouse ? "#FAF0D7" : "#F3E5C4")
+                                                    border.width: 2
+                                                    border.color: sinkBtn.isDef ? "#234469" : "#4A2E17"
+
+                                                    Rectangle {
+                                                        anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
+                                                        anchors.margins: 2; height: 2
+                                                        color: sinkBtn.isDef ? "#7FB2E6" : "#FFF8E6"
+                                                    }
+                                                    Rectangle {
+                                                        visible: !sinkMa.pressed
+                                                        anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
+                                                        anchors.margins: 2; height: 3
+                                                        color: sinkBtn.isDef ? "#2E5A8A" : "#C9B38B"
+                                                    }
+
+                                                    Text {
+                                                        id: sinkLbl
+                                                        anchors.centerIn: parent
+                                                        anchors.verticalCenterOffset: sinkMa.pressed ? 0 : -1
+                                                        width: parent.width - 14
+                                                        horizontalAlignment: Text.AlignHCenter
+                                                        elide: Text.ElideRight
+                                                        text: sinkBtn.modelData ? sinkBtn.modelData.name : ""
+                                                        textFormat: Text.PlainText
+                                                        renderType: Text.QtRendering
+                                                        font.family: root.fDisplay
+                                                        font.pixelSize: 10
+                                                        font.bold: true
+                                                        color: sinkBtn.isDef ? "#FFFDF5" : "#36200F"
+                                                    }
+                                                }
+
+                                                MouseArea {
+                                                    id: sinkMa
+                                                    anchors.fill: parent
+                                                    hoverEnabled: true
                                                     cursorShape: Qt.PointingHandCursor
                                                     onClicked: root.dockSwitchSink(sinkBtn.modelData)
                                                 }
@@ -763,12 +1169,12 @@ PanelWindow {
                                         }
                                     }
 
-                                    // Ползунок громкости в деревянном стиле
+                                    // Сегментированный пиксельный ползунок громкости
                                     Slider {
                                         id: dockVolSlider
                                         Layout.fillWidth: true
-                                        Layout.minimumWidth: 56
-                                        Layout.preferredHeight: 22
+                                        Layout.minimumWidth: 80
+                                        Layout.preferredHeight: 24
                                         from: 0; to: 100; stepSize: 1
                                         value: root.dockVol
                                         onPressedChanged: {
@@ -779,89 +1185,163 @@ PanelWindow {
 
                                         background: Rectangle {
                                             x: dockVolSlider.leftPadding
-                                            y: dockVolSlider.topPadding + dockVolSlider.availableHeight / 2 - 3
+                                            y: Math.round(dockVolSlider.topPadding + dockVolSlider.availableHeight / 2 - height / 2)
                                             width: dockVolSlider.availableWidth
-                                            height: 6
-                                            radius: 3
-                                            color: "#D3BE97"
-                                            border.width: 1
-                                            border.color: "#7A5B37"
+                                            height: 12
+                                            radius: 0
+                                            color: "#CBB58B"
+                                            border.width: 2
+                                            border.color: "#3A2210"
 
+                                            // Внутренняя верхняя тень канавки
                                             Rectangle {
-                                                width: dockVolSlider.visualPosition * parent.width
-                                                height: parent.height
-                                                radius: 3
+                                                anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
+                                                anchors.margins: 2; height: 2
+                                                color: "#9F8862"
+                                            }
+
+                                            // Заполненная пиксельная полоса (кратна 2 px)
+                                            Rectangle {
+                                                anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom
+                                                anchors.margins: 2
+                                                width: Math.max(0, Math.round(dockVolSlider.visualPosition * (parent.width - 4) / 2) * 2)
+                                                radius: 0
                                                 color: "#D89436"
+
+                                                Rectangle {
+                                                    anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
+                                                    height: 2; color: "#F2C16B"
+                                                }
+                                            }
+
+                                            // Деления шкалы каждые 10%
+                                            Repeater {
+                                                model: 9
+                                                delegate: Rectangle {
+                                                    required property int index
+                                                    x: Math.round((index + 1) * parent.width / 10)
+                                                    y: 2
+                                                    width: 1
+                                                    height: parent.height - 4
+                                                    color: Qt.rgba(0.23, 0.13, 0.06, 0.32)
+                                                }
                                             }
                                         }
 
                                         handle: Rectangle {
-                                            x: dockVolSlider.leftPadding + dockVolSlider.visualPosition * (dockVolSlider.availableWidth - width)
-                                            y: dockVolSlider.topPadding + dockVolSlider.availableHeight / 2 - height / 2
-                                            width: 10
-                                            height: 16
-                                            radius: 2
+                                            x: Math.round(dockVolSlider.leftPadding + dockVolSlider.visualPosition * (dockVolSlider.availableWidth - width))
+                                            y: Math.round(dockVolSlider.topPadding + dockVolSlider.availableHeight / 2 - height / 2)
+                                            width: 12
+                                            height: 20
+                                            radius: 0
                                             color: "#8C5A2B"
-                                            border.width: 1.5
-                                            border.color: "#3A2210"
+                                            border.width: 2
+                                            border.color: "#2C180B"
+
+                                            Rectangle {
+                                                anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
+                                                anchors.margins: 2; height: 2; color: "#C2854B"
+                                            }
+                                            Rectangle {
+                                                anchors.centerIn: parent
+                                                width: 4; height: 6; color: "#E6B454"
+                                                border.width: 1; border.color: "#3A2210"
+                                            }
                                         }
                                     }
 
-                                    Text {
-                                        text: root.dockVol + "%"
-                                        textFormat: Text.PlainText
-                                        renderType: Text.QtRendering
-                                        font.family: root.fMono
-                                        font.pixelSize: 11
-                                        font.bold: true
-                                        color: "#3A2311"
-                                    }
-
-                                    // Кнопка PANIC: KILL ALL VPN
+                                    // Пиксельный счётчик процентов громкости
                                     Rectangle {
-                                        Layout.preferredHeight: 34
-                                        Layout.preferredWidth: Math.ceil(panicRow.implicitWidth) + 22
-                                        radius: 5
-                                        color: "#BA3B2C"
-                                        border.width: root.panicArmed ? 2 : 1.5
-                                        border.color: root.panicArmed ? "#FFF4D6" : "#6E1D14"
-                                        scale: panicMa.pressed ? 0.96 : 1.0
-                                        Behavior on scale { enabled: root.allowAnims; NumberAnimation { duration: 110 } }
+                                        Layout.preferredWidth: 46
+                                        Layout.preferredHeight: 28
+                                        radius: 0
+                                        color: "#F8EED8"
+                                        border.width: 2
+                                        border.color: "#4A2E17"
 
                                         Rectangle {
                                             anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
-                                            anchors.margins: 2; height: 2; radius: 1
-                                            color: "#DC6354"
+                                            anchors.margins: 2; height: 2; color: "#FFFDF5"
                                         }
 
-                                        Row {
-                                            id: panicRow
+                                        Text {
                                             anchors.centerIn: parent
-                                            spacing: 6
-                                            Text {
-                                                anchors.verticalCenter: parent.verticalCenter
-                                                text: "󰀨"
-                                                textFormat: Text.PlainText
-                                                renderType: Text.QtRendering
-                                                font.family: root.fMono
-                                                font.pixelSize: 12
-                                                color: "#FFFDF5"
+                                            text: root.dockVol + "%"
+                                            textFormat: Text.PlainText
+                                            renderType: Text.QtRendering
+                                            font.family: root.fMono
+                                            font.pixelSize: 11
+                                            font.bold: true
+                                            color: "#3A2311"
+                                        }
+                                    }
+
+                                    // Пиксельная кнопка PANIC: KILL ALL VPN
+                                    Item {
+                                        Layout.preferredHeight: 36
+                                        Layout.preferredWidth: Math.ceil(panicRow.implicitWidth) + 28
+
+                                        Rectangle {
+                                            anchors.fill: parent
+                                            anchors.topMargin: panicMa.pressed ? 2 : 0
+                                            radius: 0
+                                            color: root.panicArmed ? "#D43B29" : (panicMa.containsMouse ? "#CC4535" : "#BA3B2C")
+                                            border.width: 2
+                                            border.color: root.panicArmed ? "#FFF4D6" : "#4A110B"
+
+                                            Rectangle {
+                                                anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
+                                                anchors.margins: 2; height: 2
+                                                color: "#E87061"
                                             }
-                                            Text {
-                                                anchors.verticalCenter: parent.verticalCenter
-                                                text: root.panicArmed ? "CONFIRM KILL ALL" : "PANIC: KILL ALL VPN"
-                                                textFormat: Text.PlainText
-                                                renderType: Text.QtRendering
-                                                font.family: root.fDisplay
-                                                font.pixelSize: 11
-                                                font.bold: true
-                                                color: "#FFFDF5"
+                                            Rectangle {
+                                                visible: !panicMa.pressed
+                                                anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
+                                                anchors.margins: 2; height: 3
+                                                color: "#7E2118"
+                                            }
+
+                                            Row {
+                                                id: panicRow
+                                                anchors.centerIn: parent
+                                                anchors.verticalCenterOffset: panicMa.pressed ? 0 : -1
+                                                spacing: 7
+
+                                                Rectangle {
+                                                    width: 18; height: 18; radius: 0
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    color: "#7E2118"
+                                                    border.width: 1
+                                                    border.color: "#FFF4D6"
+
+                                                    Text {
+                                                        anchors.centerIn: parent
+                                                        text: "󰀨"
+                                                        textFormat: Text.PlainText
+                                                        renderType: Text.QtRendering
+                                                        font.family: root.fMono
+                                                        font.pixelSize: 10
+                                                        color: "#FFFDF5"
+                                                    }
+                                                }
+
+                                                Text {
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    text: root.panicArmed ? "CONFIRM KILL ALL" : "PANIC: KILL ALL VPN"
+                                                    textFormat: Text.PlainText
+                                                    renderType: Text.QtRendering
+                                                    font.family: root.fDisplay
+                                                    font.pixelSize: 11
+                                                    font.bold: true
+                                                    color: "#FFFDF5"
+                                                }
                                             }
                                         }
 
                                         MouseArea {
                                             id: panicMa
                                             anchors.fill: parent
+                                            hoverEnabled: true
                                             cursorShape: Qt.PointingHandCursor
                                             onClicked: root.triggerPanicKill()
                                         }
