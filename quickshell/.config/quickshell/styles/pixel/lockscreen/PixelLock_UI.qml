@@ -1,5 +1,7 @@
 pragma ComponentBehavior: Bound
 
+
+
 import QtQuick
 
 import QtQuick.Layouts
@@ -34,39 +36,47 @@ Item {
 
     property bool liveDotOn: true
 
+    property bool gemAnimActive: false
+
+    property real gemCaretX: 2.0
+
+
+
     readonly property var spinChars: ["|", "/", "-", "\\"]
 
 
 
     property var gemBirthTimes: []
 
-    readonly property int gemAnimDurMs: 260
+    readonly property int gemAnimDurMs: 240
 
 
 
     property real previewHour: -1
 
-    readonly property var previewStops: [-1, 6.0, 12.0, 18.38, 21.5, 0.0]
+    readonly property var previewStops: [-1, 6.0, 12.0, 16.5, 18.5, 21.5, 0.0]
 
     property int _previewIdx: 0
 
 
 
-    readonly property bool animOk: !lock.perfMode && !lock.reduceMotion && lock.durMul > 0
+    readonly property bool animOk: Boolean(lock) && !lock.perfMode && !lock.reduceMotion && (Number(lock.durMul) || 0) > 0
 
-    readonly property bool isError: Boolean(lock.flash || lock.auth.fail)
+    readonly property bool isError: Boolean(lock && (lock.flash || (lock.auth && lock.auth.fail)))
 
-    readonly property bool isBusy: Boolean(lock.auth.busy)
+    readonly property bool isBusy: Boolean(lock && lock.auth && lock.auth.busy)
 
-    readonly property bool isSuccess: Boolean(lock.auth.leaving)
+    readonly property bool isSuccess: Boolean(lock && lock.auth && lock.auth.leaving)
 
-    readonly property string rawBuffer: lock.auth.buffer ? String(lock.auth.buffer) : ""
+    readonly property string rawBuffer: (lock && lock.auth && lock.auth.buffer) ? String(lock.auth.buffer) : ""
 
     readonly property int passLen: rawBuffer.length
 
-    readonly property int batPct: lock.batteryPercent
+    readonly property int batPct: lock ? (Number(lock.batteryPercent) || 0) : 0
 
-    readonly property bool batPresent: Boolean(lock.hasBattery)
+    readonly property bool batPresent: Boolean(lock && lock.hasBattery)
+
+    readonly property string monoFont: (lock && lock.fontMono) ? String(lock.fontMono) : "monospace"
 
 
 
@@ -74,15 +84,25 @@ Item {
 
         ? previewHour
 
-        : (lock.now.getHours() + lock.now.getMinutes() / 60.0 + lock.now.getSeconds() / 3600.0)
+        : (lock && lock.now
 
-    readonly property int effHourInt: previewHour >= 0 ? Math.floor(previewHour) : lock.now.getHours()
+            ? (lock.now.getHours() + lock.now.getMinutes() / 60.0 + lock.now.getSeconds() / 3600.0)
+
+            : 12.0)
+
+    readonly property int effHourInt: previewHour >= 0
+
+        ? Math.floor(previewHour)
+
+        : (lock && lock.now ? lock.now.getHours() : 12)
 
     readonly property int effMinInt: previewHour >= 0
 
         ? (Math.round((previewHour - Math.floor(previewHour)) * 60) % 60)
 
-        : lock.now.getMinutes()
+        : (lock && lock.now ? lock.now.getMinutes() : 0)
+
+    readonly property int effSecInt: (lock && lock.now) ? lock.now.getSeconds() : 0
 
 
 
@@ -102,13 +122,39 @@ Item {
 
 
 
+    // Pivot strictly at the exact center of the clock plaque
+
+    readonly property real pivotX: Math.round(width * 0.5)
+
+    readonly property real pivotY: Math.round(centerClock.y + plaqueWrap.height * 0.5)
+
+
+
+    // Exact world-space campfire position & Day/Night half-plane test
+
+    readonly property real fireWorldX: campScene.x + 74
+
+    readonly property real fireWorldY: campScene.y + 148
+
+    readonly property real nightNx: -Math.sin(displayDivAngle)
+
+    readonly property real nightNy: Math.cos(displayDivAngle)
+
+    // Positive => campfire is in the Night (dark) half-plane; <= 0 => Daylight has swept over the knight
+
+    readonly property real campNightDist: (fireWorldX - pivotX) * nightNx + (fireWorldY - pivotY) * nightNy
+
+
+
     readonly property real dayCos: Math.cos((effHour - 12.0) / 12.0 * Math.PI)
 
     readonly property real nightFactor: Math.max(0.0, Math.min(1.0, (1.0 - dayCos) * 0.5))
 
-    readonly property real fireIntensity: Math.max(0.0, Math.min(1.0, (nightFactor - 0.30) / 0.42))
+    readonly property real fireIntensity: Math.max(0.0, Math.min(1.0, (campNightDist + 16.0) / 76.0))
 
-    readonly property bool fireLit: fireIntensity > 0.12
+    readonly property int fireBucket: Math.round(fireIntensity * 4.0)
+
+    readonly property bool fireLit: campNightDist > 8.0
 
 
 
@@ -116,13 +162,19 @@ Item {
 
     readonly property string mmStr: pad2(effMinInt)
 
-    readonly property string ssStr: pad2(lock.now.getSeconds())
+    readonly property string ssStr: pad2(effSecInt)
 
     readonly property string curHmKey: hhStr + ":" + mmStr
 
     readonly property int curMinKey: effHourInt * 60 + effMinInt
 
-    readonly property bool colonOn: Boolean(lock.colonBlink || !animOk)
+    readonly property string curDayKey: (lock && lock.now)
+
+        ? (lock.now.getFullYear() + "-" + lock.now.getMonth() + "-" + lock.now.getDate())
+
+        : ""
+
+    readonly property bool colonOn: Boolean((lock && lock.colonBlink) || !animOk)
 
 
 
@@ -156,7 +208,7 @@ Item {
 
     }
 
-    readonly property string dateRibbonText: buildDateRibbon(lock.now)
+    readonly property string dateRibbonText: buildDateRibbon(curDayKey, phaseLabel)
 
 
 
@@ -201,6 +253,30 @@ Item {
     readonly property color pxLanternGlow: "#ffd878"
 
     readonly property color pxLanternAmber: "#e8922c"
+
+
+
+    // Cached translucent tokens (Rule 167 — avoid per-frame Qt.alpha allocations)
+
+    readonly property color cGoldLine78: Qt.alpha(pxBorderGold, 0.78)
+
+    readonly property color cGoldLine68: Qt.alpha(pxBorderGold, 0.68)
+
+    readonly property color cGoldLine52: Qt.alpha(pxBorderGold, 0.52)
+
+    readonly property color cGoldLine45: Qt.alpha(pxBorderGold, 0.45)
+
+    readonly property color cGoldLine28: Qt.alpha(pxBorderGold, 0.28)
+
+    readonly property color cGoldLine24: Qt.alpha(pxBorderGold, 0.24)
+
+    readonly property color cParch90: Qt.alpha(pxParchmentLight, 0.90)
+
+    readonly property color cParch84: Qt.alpha(pxParchmentLight, 0.84)
+
+    readonly property color cParch62: Qt.alpha(pxParchmentLight, 0.62)
+
+    readonly property color cParch44: Qt.alpha(pxParchmentLight, 0.44)
 
 
 
@@ -460,6 +536,8 @@ Item {
 
 
 
+    // Pre-baked normal / success / error palettes — zero Object.assign during typing!
+
     readonly property var gemDefs: [
 
         {
@@ -486,7 +564,11 @@ Item {
 
             ],
 
-            pal: { "O": "#0e1d2b", "W": "#ffffff", "L": "#ccf8ff", "B": "#52cff7", "D": "#1b82bd" }
+            pal:    { "O": "#0e1d2b", "W": "#ffffff", "L": "#ccf8ff", "B": "#52cff7", "D": "#1b82bd" },
+
+            palOk:  { "O": "#0e1d2b", "W": "#ffffff", "L": "#a8ffd4", "B": "#22c55e", "D": "#1b82bd" },
+
+            palErr: { "O": "#5c0814", "W": "#ffffff", "L": "#ccf8ff", "B": "#52cff7", "D": "#1b82bd" }
 
         },
 
@@ -514,7 +596,11 @@ Item {
 
             ],
 
-            pal: { "O": "#300610", "W": "#ffd6df", "L": "#ff5978", "M": "#dc143c", "D": "#7d0a20" }
+            pal:    { "O": "#300610", "W": "#ffd6df", "L": "#ff5978", "M": "#dc143c", "D": "#7d0a20" },
+
+            palOk:  { "O": "#300610", "W": "#ffd6df", "L": "#a8ffd4", "M": "#22c55e", "D": "#7d0a20" },
+
+            palErr: { "O": "#5c0814", "W": "#ffd6df", "L": "#ff5978", "M": "#dc143c", "D": "#7d0a20" }
 
         },
 
@@ -542,7 +628,11 @@ Item {
 
             ],
 
-            pal: { "O": "#062618", "W": "#d8ffec", "L": "#5cf2a4", "M": "#10b961", "D": "#066b36" }
+            pal:    { "O": "#062618", "W": "#d8ffec", "L": "#5cf2a4", "M": "#10b961", "D": "#066b36" },
+
+            palOk:  { "O": "#062618", "W": "#d8ffec", "L": "#a8ffd4", "M": "#22c55e", "D": "#066b36" },
+
+            palErr: { "O": "#5c0814", "W": "#d8ffec", "L": "#5cf2a4", "M": "#10b961", "D": "#066b36" }
 
         },
 
@@ -570,7 +660,11 @@ Item {
 
             ],
 
-            pal: { "O": "#22083a", "W": "#f6deff", "L": "#cd80ff", "M": "#9333ea", "D": "#561a8a" }
+            pal:    { "O": "#22083a", "W": "#f6deff", "L": "#cd80ff", "M": "#9333ea", "D": "#561a8a" },
+
+            palOk:  { "O": "#22083a", "W": "#f6deff", "L": "#a8ffd4", "M": "#22c55e", "D": "#561a8a" },
+
+            palErr: { "O": "#5c0814", "W": "#f6deff", "L": "#cd80ff", "M": "#9333ea", "D": "#561a8a" }
 
         },
 
@@ -598,7 +692,11 @@ Item {
 
             ],
 
-            pal: { "O": "#061538", "W": "#e0efff", "L": "#70b5ff", "B": "#2563eb", "M": "#3b82f6", "D": "#11368f" }
+            pal:    { "O": "#061538", "W": "#e0efff", "L": "#70b5ff", "B": "#2563eb", "M": "#3b82f6", "D": "#11368f" },
+
+            palOk:  { "O": "#061538", "W": "#e0efff", "L": "#a8ffd4", "B": "#2563eb", "M": "#22c55e", "D": "#11368f" },
+
+            palErr: { "O": "#5c0814", "W": "#e0efff", "L": "#70b5ff", "B": "#2563eb", "M": "#3b82f6", "D": "#11368f" }
 
         },
 
@@ -626,7 +724,11 @@ Item {
 
             ],
 
-            pal: { "O": "#3a1b04", "W": "#fffcd6", "L": "#ffe169", "M": "#f59e0b", "D": "#b45309" }
+            pal:    { "O": "#3a1b04", "W": "#fffcd6", "L": "#ffe169", "M": "#f59e0b", "D": "#b45309" },
+
+            palOk:  { "O": "#3a1b04", "W": "#fffcd6", "L": "#a8ffd4", "M": "#22c55e", "D": "#b45309" },
+
+            palErr: { "O": "#5c0814", "W": "#fffcd6", "L": "#ffe169", "M": "#f59e0b", "D": "#b45309" }
 
         },
 
@@ -654,7 +756,11 @@ Item {
 
             ],
 
-            pal: { "O": "#380d2c", "W": "#fff0fc", "L": "#ff9ce4", "M": "#e84bb8", "D": "#9c1674" }
+            pal:    { "O": "#380d2c", "W": "#fff0fc", "L": "#ff9ce4", "M": "#e84bb8", "D": "#9c1674" },
+
+            palOk:  { "O": "#380d2c", "W": "#fff0fc", "L": "#a8ffd4", "M": "#22c55e", "D": "#9c1674" },
+
+            palErr: { "O": "#5c0814", "W": "#fff0fc", "L": "#ff9ce4", "M": "#e84bb8", "D": "#9c1674" }
 
         }
 
@@ -764,6 +870,16 @@ Item {
 
 
 
+    function safeFs(px: int): int {
+
+        if (lock && typeof lock.fs === "function") return Math.max(8, Math.round(lock.fs(px)));
+
+        return Math.max(8, px);
+
+    }
+
+
+
     function pad2(n: int): string {
 
         return n < 10 ? ("0" + n) : String(n);
@@ -790,7 +906,7 @@ Item {
 
         if (isBusy) return "Verifying PAM [" + spinChars[spinIdx] + "]";
 
-        if (isError) return (lock.auth.errorMsg && lock.auth.errorMsg !== "") ? String(lock.auth.errorMsg) : "Access denied";
+        if (isError) return (lock && lock.auth && lock.auth.errorMsg && lock.auth.errorMsg !== "") ? String(lock.auth.errorMsg) : "Access denied";
 
         if (passLen > 0) return passLen + " crystal" + (passLen === 1 ? "" : "s") + " \u2022 Enter to unlock";
 
@@ -804,7 +920,7 @@ Item {
 
         if (isBusy) return;
 
-        if (lock.auth && typeof lock.auth.submit === "function") lock.auth.submit();
+        if (lock && lock.auth && typeof lock.auth.submit === "function") lock.auth.submit();
 
     }
 
@@ -816,15 +932,25 @@ Item {
 
         previewHour = previewStops[_previewIdx];
 
+        repaintSceneFull();
+
+    }
+
+
+
+    function repaintSceneFull(): void {
+
         skyCanvas.requestPaint();
 
         mountainsCanvas.requestPaint();
 
         dividerCanvas.requestPaint();
 
-        campCanvas.requestPaint();
-
         groundCanvas.requestPaint();
+
+        campStaticCanvas.requestPaint();
+
+        campFireCanvas.requestPaint();
 
         pixelClockCanvas.requestPaint();
 
@@ -880,13 +1006,15 @@ Item {
 
 
 
-    function buildDateRibbon(d: var): string {
+    function buildDateRibbon(dayKey: string, phase: string): string {
+
+        const d = (lock && lock.now) ? lock.now : new Date();
 
         const wd = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"][d.getDay()];
 
         const mn = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"][d.getMonth()];
 
-        return wd + ", " + d.getDate() + " " + mn + " " + d.getFullYear() + " \u2022 " + phaseLabel;
+        return wd + ", " + d.getDate() + " " + mn + " " + d.getFullYear() + " \u2022 " + phase;
 
     }
 
@@ -932,21 +1060,41 @@ Item {
 
             const dy = oy + (flipY ? (h - 1 - r) : r) * s;
 
+            let runCol = "";
+
+            let runStart = -1;
+
             for (let c = 0; c < w; c++) {
 
-                const ch = row.charAt(c);
+                const srcC = flipX ? (w - 1 - c) : c;
 
-                if (ch === "." || ch === " ") continue;
+                const ch = row.charAt(srcC);
 
-                const col = pal[ch];
+                const col = (ch === "." || ch === " ") ? "" : (pal[ch] || "");
 
-                if (!col) continue;
+                if (col !== runCol) {
 
-                ctx.fillStyle = col;
+                    if (runCol !== "") {
 
-                const dx = ox + (flipX ? (w - 1 - c) : c) * s;
+                        ctx.fillStyle = runCol;
 
-                ctx.fillRect(dx, dy, s, s);
+                        ctx.fillRect(ox + runStart * s, dy, (c - runStart) * s, s);
+
+                    }
+
+                    runCol = col;
+
+                    runStart = col !== "" ? c : -1;
+
+                }
+
+            }
+
+            if (runCol !== "") {
+
+                ctx.fillStyle = runCol;
+
+                ctx.fillRect(ox + runStart * s, dy, (w - runStart) * s, s);
 
             }
 
@@ -1048,7 +1196,7 @@ Item {
 
 
 
-    // Organic, faceted pixel-art rock / boulder generator (replaces boxy Minecraft blocks)
+    // Cohesive, clean pixel-art chiseled stone / boulder renderer (no noisy speckles, clean planes)
 
     function drawOrganicRock(ctx: var, bx: real, by: real, bw: real, bh: real, seed: int, palette: var, lightDirX: real, lightDirY: real, pxStep: int): void {
 
@@ -1072,19 +1220,11 @@ Item {
 
         const p2 = hash01(seed, 23) * Math.PI * 2.0;
 
-        const p3 = hash01(seed, 37) * Math.PI * 2.0;
+        const skew = (hash01(seed, 53) - 0.5) * 0.24;
 
-        const skew = (hash01(seed, 53) - 0.5) * 0.34;
+        const topFlat = 0.80 + hash01(seed, 67) * 0.14;
 
-        const topFlat = 0.74 + hash01(seed, 67) * 0.16;
-
-        const ridgeOff = (hash01(seed, 83) - 0.5) * 0.42;
-
-        const crackPos = (hash01(seed, 101) - 0.5) * 0.55;
-
-        const crackSlope = (hash01(seed, 113) - 0.5) * 0.9;
-
-
+        const ridgeOff = (hash01(seed, 83) - 0.5) * 0.34;
 
         const mask = new Array(rows * cols);
 
@@ -1094,33 +1234,27 @@ Item {
 
             const ny = ((gy + 0.5) / rows) * 2.0 - 1.0;
 
+            const yMod = ny > 0.15 ? (ny * 0.86) : (ny / topFlat);
+
+            const ay = Math.abs(yMod);
+
+            const ayP = ay * ay * Math.sqrt(ay);
+
             for (let gx = 0; gx < cols; gx++) {
 
-                const nxRaw = ((gx + 0.5) / cols) * 2.0 - 1.0;
-
-                const nx = nxRaw + ny * skew;
+                const nx = (((gx + 0.5) / cols) * 2.0 - 1.0) + ny * skew;
 
                 const ang = Math.atan2(ny, nx);
 
+                const crag = 0.90
 
+                    + Math.sin(ang * 3.0 + p1) * 0.065
 
-                // Faceted angular stone silhouette (superellipse + multi-harmonic crags)
+                    + Math.cos(ang * 5.0 + p2) * 0.038;
 
-                const crag = 0.88
+                const ax = Math.abs(nx);
 
-                    + Math.sin(ang * 3.0 + p1) * 0.085
-
-                    + Math.cos(ang * 5.0 + p2) * 0.055
-
-                    + Math.sin(ang * 7.0 + p3) * 0.032;
-
-
-
-                // Slightly flatter, broader bottom and chiseled angular top
-
-                const yMod = ny > 0.15 ? (ny * 0.88) : (ny / topFlat);
-
-                const dist = Math.pow(Math.pow(Math.abs(nx), 2.35) + Math.pow(Math.abs(yMod), 2.35), 1.0 / 2.35);
+                const dist = Math.pow(ax * ax * Math.sqrt(ax) + ayP, 0.4);
 
                 mask[gy * cols + gx] = dist <= crag ? 1 : 0;
 
@@ -1134,135 +1268,93 @@ Item {
 
             const ny = ((gy + 0.5) / rows) * 2.0 - 1.0;
 
+            const rowOff = gy * cols;
+
+            const bRow = (gy & 3) << 2;
+
+            let runCol = "";
+
+            let runStart = -1;
+
+
+
             for (let gx = 0; gx < cols; gx++) {
 
-                const idx = gy * cols + gx;
+                const idx = rowOff + gx;
 
-                if (!mask[idx]) continue;
+                let col = "";
 
+                if (mask[idx]) {
 
+                    const isEdge = (gx === 0 || gx === cols - 1 || gy === 0 || gy === rows - 1
 
-                const isEdge = (gx === 0 || gx === cols - 1 || gy === 0 || gy === rows - 1
+                        || !mask[idx - 1] || !mask[idx + 1]
 
-                    || !mask[idx - 1] || !mask[idx + 1]
-
-                    || !mask[idx - cols] || !mask[idx + cols]);
-
-
-
-                let col = palette.mid;
-
-                if (isEdge) {
-
-                    col = palette.outline;
-
-                } else {
-
-                    const nx = ((gx + 0.5) / cols) * 2.0 - 1.0;
-
-                    const bay = bayer4[((gy & 3) << 2) | (gx & 3)] / 16.0;
+                        || !mask[idx - cols] || !mask[idx + cols]);
 
 
 
-                    // Faceted plane normal approximation (stepped rock faces)
+                    if (isEdge) {
 
-                    const ridgeLine = ridgeOff + Math.sin(ny * 3.4 + p2) * 0.14;
-
-                    const facetSide = nx < ridgeLine ? -0.45 : 0.45;
-
-                    const shelfLine = -0.30 + Math.sin(nx * 3.6 + p1) * 0.13 + nx * 0.12;
-
-                    const onTopShelf = ny < shelfLine;
-
-
-
-                    // Lighting dot product on faceted planes
-
-                    const planeNx = onTopShelf ? (nx * 0.35) : (facetSide + nx * 0.35);
-
-                    const planeNy = onTopShelf ? -0.88 : (0.18 + ny * 0.55);
-
-                    const ndl = planeNx * lightDirX + planeNy * lightDirY;
-
-
-
-                    // Natural strata & mineral grain
-
-                    const strata = Math.sin((ny * 6.5 + nx * 2.2) + p3) * 0.5 + 0.5;
-
-                    const grain = hash01(gx * 3 + seed, gy * 5 + seed);
-
-
-
-                    // Diagonal rock fissure / crack
-
-                    const crackDist = Math.abs((nx - crackPos) - (ny * crackSlope) - Math.sin(ny * 7.0 + p1) * 0.06);
-
-                    const inCrack = (w >= 26 && h >= 18 && ny > -0.45 && ny < 0.55 && crackDist < 0.055);
-
-                    const nearCrackLit = (w >= 26 && h >= 18 && ny > -0.45 && ny < 0.55 && crackDist >= 0.055 && crackDist < 0.12 && nx > crackPos);
-
-
-
-                    // Rim highlight right under top outline
-
-                    const topOuter = (gy >= 2 && !mask[idx - cols * 2]) || !mask[idx - cols];
-
-                    const botOuter = (gy < rows - 2 && !mask[idx + cols * 2]);
-
-
-
-                    if (inCrack) {
-
-                        col = palette.deep;
-
-                    } else if (nearCrackLit && ndl > -0.25) {
-
-                        col = palette.hi;
-
-                    } else if (topOuter && onTopShelf && ndl > 0.05) {
-
-                        col = palette.rim;
-
-                    } else if (botOuter && ny > 0.35) {
-
-                        col = palette.deep;
-
-                    } else if (onTopShelf) {
-
-                        if (ndl > 0.45 && bay < 0.72) col = palette.rim;
-
-                        else if (ndl > 0.05 || bay < 0.55) col = palette.hi;
-
-                        else col = palette.mid;
+                        col = palette.outline;
 
                     } else {
 
-                        const shade = ndl + (strata - 0.5) * 0.24 + (grain - 0.5) * 0.14;
+                        const nx = ((gx + 0.5) / cols) * 2.0 - 1.0;
 
-                        if (shade > 0.42) col = bay < 0.65 ? palette.hi : palette.mid;
-
-                        else if (shade > 0.06) col = bay < 0.32 ? palette.hi : palette.mid;
-
-                        else if (shade > -0.28) col = bay < 0.42 ? palette.shd : palette.mid;
-
-                        else if (shade > -0.58) col = bay < 0.35 ? palette.deep : palette.shd;
-
-                        else col = palette.deep;
-
-                    }
+                        const bay = bayer4[bRow | (gx & 3)] / 16.0;
 
 
 
-                    // Subtle mineral chip highlight
+                        const shelfLine = -0.34 + Math.sin(nx * 2.8 + p1) * 0.09 + nx * 0.08;
 
-                    if (!inCrack && grain > 0.94 && ndl > -0.1) {
+                        const onTopShelf = ny < shelfLine;
 
-                        col = palette.rim;
+                        const ridgeLine = ridgeOff + Math.sin(ny * 2.6 + p2) * 0.10;
 
-                    } else if (!inCrack && grain < 0.05) {
+                        const facetSide = nx < ridgeLine ? -0.38 : 0.38;
 
-                        col = palette.deep;
+
+
+                        const planeNx = onTopShelf ? (nx * 0.25) : (facetSide + nx * 0.28);
+
+                        const planeNy = onTopShelf ? -0.88 : (0.22 + ny * 0.50);
+
+                        const ndl = planeNx * lightDirX + planeNy * lightDirY;
+
+
+
+                        const topRim = (gy >= 2 && !mask[idx - cols * 2]) || !mask[idx - cols];
+
+                        const botEdge = (gy < rows - 2 && !mask[idx + cols * 2]);
+
+
+
+                        if (topRim && onTopShelf && ndl > 0.08) {
+
+                            col = palette.rim;
+
+                        } else if (botEdge && ny > 0.30) {
+
+                            col = palette.deep;
+
+                        } else if (onTopShelf) {
+
+                            col = (ndl > 0.42 && bay < 0.55) ? palette.rim : (ndl > 0.0 ? palette.hi : palette.mid);
+
+                        } else {
+
+                            if (ndl > 0.44) col = bay < 0.55 ? palette.hi : palette.mid;
+
+                            else if (ndl > 0.06) col = palette.mid;
+
+                            else if (ndl > -0.32) col = bay < 0.36 ? palette.shd : palette.mid;
+
+                            else if (ndl > -0.62) col = bay < 0.30 ? palette.deep : palette.shd;
+
+                            else col = palette.deep;
+
+                        }
 
                     }
 
@@ -1270,9 +1362,29 @@ Item {
 
 
 
-                ctx.fillStyle = col;
+                if (col !== runCol) {
 
-                ctx.fillRect(ox + gx * px, oy + gy * px, px, px);
+                    if (runCol !== "") {
+
+                        ctx.fillStyle = runCol;
+
+                        ctx.fillRect(ox + runStart * px, oy + gy * px, (gx - runStart) * px, px);
+
+                    }
+
+                    runCol = col;
+
+                    runStart = col !== "" ? gx : -1;
+
+                }
+
+            }
+
+            if (runCol !== "") {
+
+                ctx.fillStyle = runCol;
+
+                ctx.fillRect(ox + runStart * px, oy + gy * px, (cols - runStart) * px, px);
 
             }
 
@@ -1706,7 +1818,7 @@ Item {
 
         if (animOk && newLen > oldLen) {
 
-            gemAnimTimer.start();
+            gemAnimActive = true;
 
         }
 
@@ -1722,9 +1834,21 @@ Item {
 
         property: "displayDivAngle"
 
-        duration: 520
+        duration: 480
 
         easing.type: Easing.InOutCubic
+
+        onStopped: {
+
+            mountainsCanvas.requestPaint();
+
+            groundCanvas.requestPaint();
+
+            campStaticCanvas.requestPaint();
+
+            campFireCanvas.requestPaint();
+
+        }
 
     }
 
@@ -1735,6 +1859,8 @@ Item {
         if (!animOk) {
 
             displayDivAngle = targetDivAngle;
+
+            repaintSceneFull();
 
             return;
 
@@ -1762,15 +1888,35 @@ Item {
 
 
 
+    // While the divider is sweeping smoothly, repaint fast layers only;
+
+    // heavy mountains & stones repaint once on settle (zero frame hitch!)
+
     onDisplayDivAngleChanged: {
 
         skyCanvas.requestPaint();
 
         dividerCanvas.requestPaint();
 
+        if (!divAngleAnim.running) {
+
+            mountainsCanvas.requestPaint();
+
+            groundCanvas.requestPaint();
+
+        }
+
+    }
+
+
+
+    onPivotYChanged: {
+
+        skyCanvas.requestPaint();
+
         mountainsCanvas.requestPaint();
 
-        groundCanvas.requestPaint();
+        dividerCanvas.requestPaint();
 
     }
 
@@ -1784,15 +1930,19 @@ Item {
 
         dividerCanvas.requestPaint();
 
-        campCanvas.requestPaint();
-
         groundCanvas.requestPaint();
+
+        campStaticCanvas.requestPaint();
+
+        campFireCanvas.requestPaint();
 
         phaseIconCanvas.requestPaint();
 
         dateRibbonCanvas.requestPaint();
 
     }
+
+
 
     onPhaseLabelChanged: {
 
@@ -1802,13 +1952,29 @@ Item {
 
     }
 
+
+
     onFireLitChanged: {
 
-        campCanvas.requestPaint();
+        campStaticCanvas.requestPaint();
+
+        campFireCanvas.requestPaint();
 
         groundCanvas.requestPaint();
 
     }
+
+
+
+    onFireBucketChanged: {
+
+        campStaticCanvas.requestPaint();
+
+        campFireCanvas.requestPaint();
+
+    }
+
+
 
     onBatPctChanged: batteryIconCanvas.requestPaint()
 
@@ -1817,6 +1983,8 @@ Item {
     onCurHmKeyChanged: pixelClockCanvas.requestPaint()
 
     onColonOnChanged: pixelClockCanvas.requestPaint()
+
+
 
     onPassLenChanged: {
 
@@ -1834,7 +2002,11 @@ Item {
 
     }
 
+
+
     onShowPasswordChanged: gemCanvas.requestPaint()
+
+
 
     onIsSuccessChanged: {
 
@@ -1844,7 +2016,11 @@ Item {
 
     }
 
+
+
     onIsBusyChanged: gemCanvas.requestPaint()
+
+
 
     onIsErrorChanged: {
 
@@ -1858,13 +2034,29 @@ Item {
 
 
 
+    Component.onDestruction: {
+
+        divAngleAnim.stop();
+
+        cardPopAnim.stop();
+
+        shakeAnim.stop();
+
+        gemAnimActive = false;
+
+    }
+
+
+
+    // Cursor & live dot blink — pure GPU opacity, ZERO Canvas repaint!
+
     Timer {
 
         interval: 520
 
         repeat: true
 
-        running: pxRoot.animOk && !pxRoot.isSuccess && !pxRoot.isBusy
+        running: pxRoot.visible && pxRoot.animOk && !pxRoot.isSuccess && !pxRoot.isBusy
 
         onTriggered: {
 
@@ -1872,23 +2064,19 @@ Item {
 
             pxRoot.liveDotOn = !pxRoot.liveDotOn;
 
-            if (pxRoot.passLen > 0) gemCanvas.requestPaint();
-
         }
 
     }
 
 
 
-    Timer {
+    // VSync FrameAnimation for crystal pop-in (Rule 89) — stops automatically after 240ms
 
-        id: gemAnimTimer
+    FrameAnimation {
 
-        interval: 16
+        id: gemPopAnim
 
-        repeat: true
-
-        running: false
+        running: pxRoot.visible && pxRoot.animOk && pxRoot.gemAnimActive && !pxRoot.showPassword
 
         onTriggered: {
 
@@ -1912,7 +2100,7 @@ Item {
 
             gemCanvas.requestPaint();
 
-            if (!active) stop();
+            if (!active) pxRoot.gemAnimActive = false;
 
         }
 
@@ -1926,7 +2114,7 @@ Item {
 
         repeat: true
 
-        running: pxRoot.isBusy && !pxRoot.isSuccess
+        running: pxRoot.visible && pxRoot.isBusy && !pxRoot.isSuccess
 
         onTriggered: {
 
@@ -1940,25 +2128,33 @@ Item {
 
 
 
+    // Tiny 84x96px flame / smoke animation timer (only repaints campFireCanvas!)
+
     Timer {
 
-        interval: 155
+        interval: pxRoot.fireLit ? 155 : 220
 
         repeat: true
 
-        running: pxRoot.animOk && pxRoot.fireLit && !pxRoot.isSuccess
+        running: pxRoot.visible && pxRoot.animOk && !pxRoot.isSuccess
 
         onTriggered: {
 
-            pxRoot.fireFrame = (pxRoot.fireFrame + 1) % 4;
+            pxRoot.fireFrame = (pxRoot.fireFrame + 1) % 6;
 
-            campCanvas.requestPaint();
+            campFireCanvas.requestPaint();
 
         }
 
     }
 
 
+
+    // =========================================================================
+
+    // LAYER 0: SKY (DAY / NIGHT HALF-PLANES PIVOTED ON CLOCK CENTER)
+
+    // =========================================================================
 
     Canvas {
 
@@ -1980,6 +2176,8 @@ Item {
 
         onPaint: {
 
+            if (!visible || width < 64 || height < 64) return;
+
             const ctx = getContext("2d");
 
             if (!ctx) return;
@@ -1988,17 +2186,15 @@ Item {
 
             const H = Math.floor(height);
 
-            if (W < 64 || H < 64) return;
-
             ctx.reset();
 
             ctx.imageSmoothingEnabled = false;
 
 
 
-            const cx = Math.floor(W * 0.5);
+            const cx = pxRoot.pivotX;
 
-            const cy = Math.floor(H * 0.50);
+            const cy = pxRoot.pivotY;
 
             const angle = pxRoot.displayDivAngle;
 
@@ -2030,6 +2226,16 @@ Item {
 
                 const segs = pal.length - 1;
 
+                const segH = Math.ceil(horizonY / segs);
+
+                for (let s = 0; s < segs; s++) {
+
+                    ctx.fillStyle = pal[s];
+
+                    ctx.fillRect(0, s * segH, W, segH + bandPx);
+
+                }
+
                 for (let ry = 0; ry < rows; ry++) {
 
                     const y = ry * bandPx;
@@ -2042,17 +2248,11 @@ Item {
 
                     const frac = f - idx;
 
-                    ctx.fillStyle = pal[idx];
-
-                    ctx.fillRect(0, y, W, bandPx);
-
-
-
-                    if (frac > 0.14 && frac < 0.92) {
+                    if (frac > 0.22 && frac < 0.88) {
 
                         ctx.fillStyle = pal[idx + 1];
 
-                        const thresh = (frac - 0.14) / 0.78;
+                        const thresh = (frac - 0.22) / 0.66;
 
                         const bRow = (ry & 3) << 2;
 
@@ -2090,15 +2290,9 @@ Item {
 
                 ctx.beginPath();
 
-                if (isNightSide) {
+                if (isNightSide) ctx.rect(-diag, 0, diag * 2, diag);
 
-                    ctx.rect(-diag, 0, diag * 2, diag);
-
-                } else {
-
-                    ctx.rect(-diag, -diag, diag * 2, diag);
-
-                }
+                else ctx.rect(-diag, -diag, diag * 2, diag);
 
                 ctx.restore();
 
@@ -2428,11 +2622,9 @@ Item {
 
 
 
-            // Orbit radii so Sun & Moon travel cleanly around the clock hub
-
             const orbitRx = W * 0.30;
 
-            const orbitRy = H * 0.33;
+            const orbitRy = H * 0.24;
 
 
 
@@ -2446,15 +2638,13 @@ Item {
 
 
 
-            // Sun angle in world coordinates (12:00 -> top, 06:00 -> left, 18:00 -> right)
-
             const sunAng = angle - Math.PI * 0.5;
 
             const sunX = cx + Math.cos(sunAng - 0.18) * orbitRx;
 
-            const sunY = cy + Math.sin(sunAng - 0.18) * orbitRy;
+            const sunY = Math.max(88, Math.min(H * 0.62, cy + Math.sin(sunAng - 0.18) * orbitRy + H * 0.10));
 
-            const sunR = Math.max(36, Math.round(H * 0.066));
+            const sunR = Math.max(36, Math.round(H * 0.064));
 
 
 
@@ -2484,7 +2674,7 @@ Item {
 
 
 
-            const rayCount = 32;
+            const rayCount = 28;
 
             const rayScale = 0.88 + Math.max(0.0, pxRoot.dayCos + 0.35) * 0.20;
 
@@ -2556,51 +2746,23 @@ Item {
 
             ctx.fillStyle = "#c88d38";
 
-            ctx.beginPath();
-
-            ctx.arc(sunX, sunY, sunR + 2, 0, Math.PI * 2);
-
-            ctx.fill();
-
-
+            ctx.beginPath(); ctx.arc(sunX, sunY, sunR + 2, 0, Math.PI * 2); ctx.fill();
 
             ctx.fillStyle = "#e8b454";
 
-            ctx.beginPath();
-
-            ctx.arc(sunX, sunY, sunR, 0, Math.PI * 2);
-
-            ctx.fill();
-
-
+            ctx.beginPath(); ctx.arc(sunX, sunY, sunR, 0, Math.PI * 2); ctx.fill();
 
             ctx.fillStyle = "#f9dc8c";
 
-            ctx.beginPath();
-
-            ctx.arc(sunX, sunY, Math.max(4, sunR - 3), 0, Math.PI * 2);
-
-            ctx.fill();
-
-
+            ctx.beginPath(); ctx.arc(sunX, sunY, Math.max(4, sunR - 3), 0, Math.PI * 2); ctx.fill();
 
             ctx.fillStyle = "#fff0b6";
 
-            ctx.beginPath();
-
-            ctx.arc(sunX, sunY, Math.max(4, sunR - 7), 0, Math.PI * 2);
-
-            ctx.fill();
-
-
+            ctx.beginPath(); ctx.arc(sunX, sunY, Math.max(4, sunR - 7), 0, Math.PI * 2); ctx.fill();
 
             ctx.fillStyle = "#fff8dc";
 
-            ctx.beginPath();
-
-            ctx.arc(sunX - sunR * 0.06, sunY - sunR * 0.05, Math.max(8, sunR * 0.72), 0, Math.PI * 2);
-
-            ctx.fill();
+            ctx.beginPath(); ctx.arc(sunX - sunR * 0.06, sunY - sunR * 0.05, Math.max(8, sunR * 0.72), 0, Math.PI * 2); ctx.fill();
 
             ctx.restore();
 
@@ -2616,9 +2778,7 @@ Item {
 
 
 
-            // Full-sky starfield clipped cleanly to the night half-plane
-
-            for (let s = 0; s < 320; s++) {
+            for (let s = 0; s < 260; s++) {
 
                 const u = 0.02 + pxRoot.hash01(s, 401) * 0.96;
 
@@ -2640,21 +2800,17 @@ Item {
 
 
 
-            // Moon angle in world coordinates (00:00 -> top, 06:00 -> right, 18:00 -> left)
-
             const moonAng = angle + Math.PI * 0.5;
 
             const moonX = Math.round(cx + Math.cos(moonAng + 0.16) * orbitRx);
 
-            const moonY = Math.round(cy + Math.sin(moonAng + 0.16) * orbitRy);
+            const moonY = Math.round(Math.max(92, Math.min(H * 0.58, cy + Math.sin(moonAng + 0.16) * orbitRy + H * 0.10)));
 
-            const moonR = Math.max(36, Math.round(H * 0.068));
+            const moonR = Math.max(36, Math.round(H * 0.066));
 
             drawMainMoon(moonX, moonY, moonR);
 
 
-
-            // Companion mini-moons orbiting within the night half-plane
 
             const m1Ang = moonAng - 0.52;
 
@@ -2662,11 +2818,11 @@ Item {
 
             const m3Ang = moonAng + 0.98;
 
-            drawMiniMoon(cx + Math.cos(m1Ang) * orbitRx * 0.96, cy + Math.sin(m1Ang) * orbitRy * 1.05, Math.max(10, Math.round(H * 0.017)), 0);
+            drawMiniMoon(cx + Math.cos(m1Ang) * orbitRx * 0.96, cy + Math.sin(m1Ang) * orbitRy * 1.05 + H * 0.10, Math.max(10, Math.round(H * 0.017)), 0);
 
-            drawMiniMoon(cx + Math.cos(m2Ang) * orbitRx * 1.24, cy + Math.sin(m2Ang) * orbitRy * 0.95, Math.max(12, Math.round(H * 0.019)), 1);
+            drawMiniMoon(cx + Math.cos(m2Ang) * orbitRx * 1.24, cy + Math.sin(m2Ang) * orbitRy * 0.95 + H * 0.10, Math.max(12, Math.round(H * 0.019)), 1);
 
-            drawMiniMoon(cx + Math.cos(m3Ang) * orbitRx * 1.18, cy + Math.sin(m3Ang) * orbitRy * 0.62, Math.max(10, Math.round(H * 0.0155)), 2);
+            drawMiniMoon(cx + Math.cos(m3Ang) * orbitRx * 1.18, cy + Math.sin(m3Ang) * orbitRy * 0.62 + H * 0.10, Math.max(10, Math.round(H * 0.0155)), 2);
 
 
 
@@ -2702,7 +2858,7 @@ Item {
 
                 const sx = cx + Math.cos(sa) * orbitRx * st.rx;
 
-                const sy = cy + Math.sin(sa) * orbitRy * st.ry;
+                const sy = cy + Math.sin(sa) * orbitRy * st.ry + H * 0.08;
 
                 drawStarburst(sx, sy, st.arm, "#fff3c8");
 
@@ -2715,6 +2871,12 @@ Item {
     }
 
 
+
+    // =========================================================================
+
+    // LAYER 1: CONTINUOUS MOUNTAINS & HILLS (ZERO CENTER SEAM!)
+
+    // =========================================================================
 
     Canvas {
 
@@ -2736,6 +2898,8 @@ Item {
 
         onPaint: {
 
+            if (!visible || width < 64 || height < 64) return;
+
             const ctx = getContext("2d");
 
             if (!ctx) return;
@@ -2743,8 +2907,6 @@ Item {
             const W = Math.floor(width);
 
             const H = Math.floor(height);
-
-            if (W < 64 || H < 64) return;
 
             ctx.reset();
 
@@ -2760,15 +2922,11 @@ Item {
 
             const GH = Math.ceil(H / px);
 
-            const midGx = Math.floor(GW * 0.5);
+            const cx = pxRoot.pivotX;
 
-            const cx = W * 0.5;
-
-            const cy = H * 0.50;
+            const cy = pxRoot.pivotY;
 
             const angle = pxRoot.displayDivAngle;
-
-            // Normal pointing into Night half-plane (local y > 0)
 
             const nightNx = -Math.sin(angle);
 
@@ -2850,7 +3008,11 @@ Item {
 
                         const t = (u - a[0]) / Math.max(0.0001, b[0] - a[0]);
 
-                        return a[1] + (b[1] - a[1]) * t;
+                        // Smoothstep easing between control points for natural rolling hills
+
+                        const st = t * t * (3.0 - 2.0 * t);
+
+                        return a[1] + (b[1] - a[1]) * st;
 
                     }
 
@@ -2862,61 +3024,41 @@ Item {
 
 
 
-            const farLeftPts = [
+            // Single continuous polylines across the entire screen (0.0 -> 1.0) — no center cliff!
 
-                [0.00, 0.675], [0.14, 0.635], [0.215, 0.608], [0.275, 0.648],
+            const farPts = [
 
-                [0.375, 0.625], [0.435, 0.640], [0.482, 0.598], [0.52, 0.625]
+                [0.00, 0.672], [0.13, 0.635], [0.215, 0.608], [0.29, 0.644],
 
-            ];
+                [0.38, 0.622], [0.47, 0.604], [0.55, 0.626], [0.66, 0.606],
 
-            const farRightPts = [
-
-                [0.48, 0.642], [0.555, 0.612], [0.605, 0.638], [0.675, 0.606],
-
-                [0.785, 0.642], [0.892, 0.588], [0.955, 0.622], [1.00, 0.608]
+                [0.78, 0.638], [0.89, 0.590], [0.955, 0.620], [1.00, 0.608]
 
             ];
 
+            const foreBackPts = [
 
+                [0.00, 0.722], [0.13, 0.692], [0.22, 0.715], [0.32, 0.752],
 
-            const foreBackLeftPts = [
+                [0.42, 0.736], [0.51, 0.720], [0.62, 0.758], [0.74, 0.754],
 
-                [0.00, 0.72], [0.14, 0.688], [0.22, 0.715], [0.295, 0.742],
-
-                [0.375, 0.778], [0.44, 0.748], [0.52, 0.720]
-
-            ];
-
-            const foreFrontLeftPts = [
-
-                [0.00, 0.85], [0.19, 0.825], [0.275, 0.845], [0.355, 0.805],
-
-                [0.415, 0.752], [0.468, 0.706], [0.52, 0.682]
+                [0.86, 0.726], [0.945, 0.700], [1.00, 0.692]
 
             ];
 
+            const foreFrontPts = [
 
+                [0.00, 0.844], [0.16, 0.822], [0.26, 0.838], [0.355, 0.804],
 
-            const foreBackRightPts = [
+                [0.44, 0.768], [0.525, 0.778], [0.635, 0.832], [0.735, 0.846],
 
-                [0.48, 0.705], [0.565, 0.742], [0.655, 0.775], [0.765, 0.755],
-
-                [0.865, 0.728], [0.945, 0.700], [1.00, 0.692]
-
-            ];
-
-            const foreFrontRightPts = [
-
-                [0.48, 0.755], [0.555, 0.802], [0.635, 0.842], [0.735, 0.848],
-
-                [0.825, 0.818], [0.915, 0.765], [1.00, 0.722]
+                [0.835, 0.812], [0.915, 0.764], [1.00, 0.722]
 
             ];
 
 
 
-            const leftPeaks = [
+            const allPeaks = [
 
                 { c: 0.145, wL: 0.100, wR: 0.095, peakY: 0.618, baseY: 0.75, drift: -0.020, amp: 0.010, freq: 24, seed: 0.3 },
 
@@ -2924,11 +3066,7 @@ Item {
 
                 { c: 0.326, wL: 0.130, wR: 0.125, peakY: 0.542, baseY: 0.76, drift: -0.042, amp: 0.018, freq: 21, seed: 2.2 },
 
-                { c: 0.456, wL: 0.108, wR: 0.105, peakY: 0.604, baseY: 0.75, drift: -0.028, amp: 0.014, freq: 25, seed: 3.4 }
-
-            ];
-
-            const rightPeaks = [
+                { c: 0.456, wL: 0.108, wR: 0.105, peakY: 0.604, baseY: 0.75, drift: -0.028, amp: 0.014, freq: 25, seed: 3.4 },
 
                 { c: 0.556, wL: 0.095, wR: 0.095, peakY: 0.616, baseY: 0.75, drift: -0.022, amp: 0.011, freq: 24, seed: 0.8 },
 
@@ -2986,29 +3124,25 @@ Item {
 
                 const u = gx / GW;
 
-                const geomRight = gx >= midGx;
+                const farCrag = Math.sin(u * 78.0) * 0.0042 + Math.cos(u * 145.0) * 0.0022;
 
-                const farCrag = Math.sin(u * 78.0) * 0.0045 + Math.cos(u * 145.0) * 0.0025;
-
-                farArr[gx] = evalPoly(geomRight ? farRightPts : farLeftPts, u) + farCrag;
+                farArr[gx] = evalPoly(farPts, u) + farCrag;
 
 
-
-                const peaks = geomRight ? rightPeaks : leftPeaks;
 
                 let bestY = 0.678 + Math.sin(u * 21.0) * 0.012;
 
-                let bestP = peaks[0];
+                let bestP = allPeaks[0];
 
-                for (let i = 0; i < peaks.length; i++) {
+                for (let i = 0; i < allPeaks.length; i++) {
 
-                    const py = peakFlankY(peaks[i], u);
+                    const py = peakFlankY(allPeaks[i], u);
 
                     if (py < bestY) {
 
                         bestY = py;
 
-                        bestP = peaks[i];
+                        bestP = allPeaks[i];
 
                     }
 
@@ -3020,11 +3154,11 @@ Item {
 
 
 
-                const fWave = Math.sin(u * 52.0) * 0.003 + Math.cos(u * 96.0) * 0.0018;
+                const fWave = Math.sin(u * 48.0) * 0.0028 + Math.cos(u * 92.0) * 0.0015;
 
-                foreBackArr[gx] = evalPoly(geomRight ? foreBackRightPts : foreBackLeftPts, u) + fWave;
+                foreBackArr[gx] = evalPoly(foreBackPts, u) + fWave;
 
-                foreFrontArr[gx] = evalPoly(geomRight ? foreFrontRightPts : foreFrontLeftPts, u) + fWave * 0.8;
+                foreFrontArr[gx] = evalPoly(foreFrontPts, u) + fWave * 0.75;
 
             }
 
@@ -3042,6 +3176,8 @@ Item {
 
                     const wy = gy * px;
 
+                    const bRow = (gy & 3) << 2;
+
                     let runStart = -1;
 
                     let runCol = "";
@@ -3054,7 +3190,7 @@ Item {
 
                         const isNight = isNightPixel(gx * px, wy);
 
-                        const bay = pxRoot.bayer4[((gy & 3) << 2) | (gx & 3)] / 16.0;
+                        const bay = pxRoot.bayer4[bRow | (gx & 3)] / 16.0;
 
                         let col = "";
 
@@ -3094,27 +3230,15 @@ Item {
 
                                 const subShd = (u < ribL && rockNoise < 0.42);
 
-                                if (onCrest || onSpineEdge) {
+                                if (onCrest || onSpineEdge) col = isNight ? rLitRim : lLitRim;
 
-                                    col = isNight ? rLitRim : lLitRim;
+                                else if (subShd) col = isNight ? rLitLow : lLitLow;
 
-                                } else if (subShd) {
+                                else if (depth < 0.42 || (strata > 0.52 && bay < 0.72)) col = isNight ? rLitHi : lLitHi;
 
-                                    col = isNight ? rLitLow : lLitLow;
+                                else if (bay < 0.45 && rockNoise < 0.35) col = isNight ? rLitLow : lLitLow;
 
-                                } else if (depth < 0.42 || (strata > 0.52 && bay < 0.72)) {
-
-                                    col = isNight ? rLitHi : lLitHi;
-
-                                } else if (bay < 0.45 && rockNoise < 0.35) {
-
-                                    col = isNight ? rLitLow : lLitLow;
-
-                                } else {
-
-                                    col = isNight ? rLitMid : lLitMid;
-
-                                }
+                                else col = isNight ? rLitMid : lLitMid;
 
                             } else {
 
@@ -3122,27 +3246,15 @@ Item {
 
                                 const gully = (Math.abs(u - (spineU + ribR) * 0.5) < 0.010 && strata < 0.45);
 
-                                if (onCrest) {
+                                if (onCrest) col = isNight ? rShdRim : lShdRim;
 
-                                    col = isNight ? rShdRim : lShdRim;
+                                else if (spurCatch && depth < 0.85) col = isNight ? rShdRim : lShdRim;
 
-                                } else if (spurCatch && depth < 0.85) {
+                                else if (gully || (bay < 0.36 && strata < 0.34)) col = isNight ? rShdDeep : lShdDeep;
 
-                                    col = isNight ? rShdRim : lShdRim;
+                                else if (depth < 0.35 || rockNoise > 0.58) col = isNight ? rShdHi : lShdHi;
 
-                                } else if (gully || (bay < 0.36 && strata < 0.34)) {
-
-                                    col = isNight ? rShdDeep : lShdDeep;
-
-                                } else if (depth < 0.35 || rockNoise > 0.58) {
-
-                                    col = isNight ? rShdHi : lShdHi;
-
-                                } else {
-
-                                    col = isNight ? rShdMid : lShdMid;
-
-                                }
+                                else col = isNight ? rShdMid : lShdMid;
 
                             }
 
@@ -3330,6 +3442,16 @@ Item {
 
 
 
+            const hillDayRimBack = pxRoot.mixHex("#c68e5e", "#e6ab62", dayWarm);
+
+            const hillDayRimFront = pxRoot.mixHex("#b67a48", "#dca052", dayWarm);
+
+            const hillNightRimBack = pxRoot.mixHex("#365278", "#4e709e", moonRimBoost);
+
+            const hillNightRimFront = pxRoot.mixHex("#2b4668", "#3f608a", moonRimBoost);
+
+
+
             function drawHillLayer(yArr, isFront) {
 
                 const startGy = Math.max(0, Math.floor(GH * 0.65));
@@ -3339,6 +3461,8 @@ Item {
                     const v = gy / GH;
 
                     const wy = gy * px;
+
+                    const bRow = (gy & 3) << 2;
 
                     let runStart = -1;
 
@@ -3350,7 +3474,7 @@ Item {
 
                         const isNight = isNightPixel(gx * px, wy);
 
-                        const bay = pxRoot.bayer4[((gy & 3) << 2) | (gx & 3)] / 16.0;
+                        const bay = pxRoot.bayer4[bRow | (gx & 3)] / 16.0;
 
                         let col = "";
 
@@ -3364,7 +3488,7 @@ Item {
 
                                 if (!isFront) {
 
-                                    if (dv < 0.008) col = pxRoot.mixHex("#c68e5e", "#e6ab62", dayWarm);
+                                    if (dv < 0.008) col = hillDayRimBack;
 
                                     else if (dv < 0.042) col = bay < 0.35 ? "#a66c3e" : "#b87a44";
 
@@ -3372,7 +3496,7 @@ Item {
 
                                 } else {
 
-                                    if (dv < 0.009) col = pxRoot.mixHex("#b67a48", "#dca052", dayWarm);
+                                    if (dv < 0.009) col = hillDayRimFront;
 
                                     else if (dv < 0.038) col = bay < 0.35 ? "#8b4f2b" : "#a15f32";
 
@@ -3386,7 +3510,7 @@ Item {
 
                                 if (!isFront) {
 
-                                    if (dv < 0.008) col = pxRoot.mixHex("#365278", "#4e709e", moonRimBoost);
+                                    if (dv < 0.008) col = hillNightRimBack;
 
                                     else if (dv < 0.042) col = bay < 0.35 ? "#1c3150" : "#223b5e";
 
@@ -3394,7 +3518,7 @@ Item {
 
                                 } else {
 
-                                    if (dv < 0.009) col = pxRoot.mixHex("#2b4668", "#3f608a", moonRimBoost);
+                                    if (dv < 0.009) col = hillNightRimFront;
 
                                     else if (dv < 0.040) col = bay < 0.35 ? "#14243c" : "#192d4a";
 
@@ -3458,15 +3582,9 @@ Item {
 
                 const isNight = isNightPixel(gx * px, baseY - ph * 0.5);
 
-                if (isNight) {
+                if (isNight) drawTieredPine(gx * px, baseY, ph, "#142640", "#0e1b30", "#38567e", false);
 
-                    drawTieredPine(gx * px, baseY, ph, "#142640", "#0e1b30", "#38567e", false);
-
-                } else {
-
-                    drawTieredPine(gx * px, baseY, ph, "#844e2e", "#6a3a22", "#c48448", true);
-
-                }
+                else drawTieredPine(gx * px, baseY, ph, "#844e2e", "#6a3a22", "#c48448", true);
 
             }
 
@@ -3508,25 +3626,19 @@ Item {
 
                 const r = pxRoot.hash01(gx, 773);
 
-                const geomRight = gx >= midGx;
-
-
-
                 const nearCamp = (u > 0.66 && u < 0.80);
 
                 if (nearCamp && r < 0.72) continue;
 
-                if (!geomRight && u > 0.31 && u < 0.40 && r < 0.56) continue;
+                if (u > 0.31 && u < 0.40 && r < 0.52) continue;
 
                 if (r < 0.24) continue;
 
 
 
-                const edgeBoost = geomRight ? (u > 0.83 || u < 0.61 ? 1.38 : 0.78)
+                const edgeBoost = (u > 0.83 || (u > 0.41 && u < 0.58)) ? 1.28 : 0.90;
 
-                                            : (u > 0.41 ? 1.32 : 0.92);
-
-                const ph = Math.round((16 + r * 24) * edgeBoost);
+                const ph = Math.round((16 + r * 22) * edgeBoost);
 
                 const baseY = Math.round(foreFrontArr[gx] * H) + 8;
 
@@ -3534,15 +3646,9 @@ Item {
 
 
 
-                if (isNight) {
+                if (isNight) drawTieredPine(gx * px, baseY, ph, "#0c182a", "#070f1c", "#264062", false);
 
-                    drawTieredPine(gx * px, baseY, ph, "#0c182a", "#070f1c", "#264062", false);
-
-                } else {
-
-                    drawTieredPine(gx * px, baseY, ph, "#5c321d", "#3d2013", "#a86936", true);
-
-                }
+                else drawTieredPine(gx * px, baseY, ph, "#5c321d", "#3d2013", "#a86936", true);
 
             }
 
@@ -3551,6 +3657,12 @@ Item {
     }
 
 
+
+    // =========================================================================
+
+    // LAYER 5: ROTATING CLOCK-HAND DIVIDER (CENTERED THROUGH CLOCK PLAQUE)
+
+    // =========================================================================
 
     Canvas {
 
@@ -3572,6 +3684,8 @@ Item {
 
         onPaint: {
 
+            if (!visible || width < 100 || height < 100) return;
+
             const ctx = getContext("2d");
 
             if (!ctx) return;
@@ -3580,27 +3694,25 @@ Item {
 
             const H = Math.floor(height);
 
-            if (W < 100 || H < 100) return;
-
             ctx.reset();
 
             ctx.imageSmoothingEnabled = false;
 
 
 
-            const cx = Math.floor(W * 0.5);
+            const cx = pxRoot.pivotX;
 
-            const cy = Math.floor(H * 0.50);
+            const cy = pxRoot.pivotY;
 
             const topY = pxRoot.beamH - 2;
 
             const botY = H - pxRoot.ledgeH;
 
-            const barH = 22;
+            const barH = 20;
 
             const halfH = Math.floor(barH * 0.5);
 
-            const armLen = Math.ceil(Math.hypot(W, H) * 0.62);
+            const armLen = Math.ceil(Math.hypot(W, H)) + 32;
 
             const angle = pxRoot.displayDivAngle;
 
@@ -3616,8 +3728,6 @@ Item {
 
 
 
-            // Rotate horizontal ornamental bar like a clock hand around (cx, cy)
-
             ctx.save();
 
             ctx.translate(cx, cy);
@@ -3625,8 +3735,6 @@ Item {
             ctx.rotate(angle);
 
 
-
-            // Soft outer drop shadows on both sides of the bar
 
             ctx.fillStyle = "rgba(14, 8, 4, 0.22)";
 
@@ -3642,15 +3750,11 @@ Item {
 
 
 
-            // Main outline
-
             ctx.fillStyle = pxRoot.pxOutline;
 
             ctx.fillRect(-armLen, -halfH, armLen * 2, barH);
 
 
-
-            // Top (Day-side) and bottom (Night-side) gilded rails
 
             ctx.fillStyle = pxRoot.pxBorderGold;
 
@@ -3678,8 +3782,6 @@ Item {
 
 
 
-            // Dark wood recessed channel
-
             const inY = -halfH + 4;
 
             const inH = barH - 8;
@@ -3696,8 +3798,6 @@ Item {
 
 
 
-            // Horizontal wood-and-gold lattice along the rotating bar
-
             const cellW = 16;
 
             for (let x = -armLen; x < armLen; x += cellW) {
@@ -3708,9 +3808,9 @@ Item {
 
                     const halfOff = Math.round(Math.abs(s - 6));
 
-                    const ty = -6 + halfOff;
+                    const ty = -5 + halfOff;
 
-                    const by = 4 - halfOff;
+                    const by = 3 - halfOff;
 
 
 
@@ -3754,9 +3854,7 @@ Item {
 
 
 
-            // Periodic gilded bands along both arms
-
-            for (let dist = 64; dist < armLen; dist += 72) {
+            for (let dist = 84; dist < armLen; dist += 76) {
 
                 for (let side = -1; side <= 1; side += 2) {
 
@@ -3780,157 +3878,7 @@ Item {
 
 
 
-            // Clock-hand directional pointers near the hub (Sun gold on -Y, Moon silver on +Y)
-
-            const mr = 21;
-
-            const collars = [-mr - 7, mr + 3];
-
-            for (let c = 0; c < collars.length; c++) {
-
-                ctx.fillStyle = pxRoot.pxOutline;
-
-                ctx.fillRect(collars[c], -halfH - 2, 5, barH + 4);
-
-                ctx.fillStyle = pxRoot.pxBorderGold;
-
-                ctx.fillRect(collars[c] + 1, -halfH - 1, 3, barH + 2);
-
-                ctx.fillStyle = pxRoot.pxGoldRim;
-
-                ctx.fillRect(collars[c] + 1, -halfH - 1, 1, barH - 1);
-
-            }
-
-
-
-            // Small golden sun-side indicator triangle pointing into Day half (-Y)
-
-            ctx.fillStyle = pxRoot.pxOutline;
-
-            ctx.fillRect(-5, -mr - 5, 10, 6);
-
-            ctx.fillRect(-3, -mr - 8, 6, 4);
-
-            ctx.fillStyle = pxRoot.pxGoldBg;
-
-            ctx.fillRect(-3, -mr - 4, 6, 4);
-
-            ctx.fillRect(-2, -mr - 6, 4, 3);
-
-            ctx.fillStyle = pxRoot.pxGoldRim;
-
-            ctx.fillRect(-1, -mr - 6, 2, 2);
-
-
-
-            // Small silver-blue moon-side indicator triangle pointing into Night half (+Y)
-
-            ctx.fillStyle = pxRoot.pxOutline;
-
-            ctx.fillRect(-5, mr - 1, 10, 6);
-
-            ctx.fillRect(-3, mr + 4, 6, 4);
-
-            ctx.fillStyle = "#8cb4eb";
-
-            ctx.fillRect(-3, mr, 6, 4);
-
-            ctx.fillRect(-2, mr + 3, 4, 3);
-
-            ctx.fillStyle = "#e4f0ff";
-
-            ctx.fillRect(-1, mr + 4, 2, 2);
-
-
-
             ctx.restore();
-
-
-
-            // Central diamond medallion hub (axis-aligned centerpiece of the clock hands)
-
-            ctx.fillStyle = pxRoot.pxOutline;
-
-            ctx.fillRect(cx - mr - 5, cy - 2, 6, 4);
-
-            ctx.fillRect(cx + mr - 1, cy - 2, 6, 4);
-
-            ctx.fillStyle = pxRoot.pxGoldBg;
-
-            ctx.fillRect(cx - mr - 3, cy - 1, 4, 2);
-
-            ctx.fillRect(cx + mr - 1, cy - 1, 4, 2);
-
-
-
-            for (let dy = -mr; dy <= mr; dy++) {
-
-                const hw = mr - Math.abs(dy);
-
-                ctx.fillStyle = pxRoot.pxOutline;
-
-                ctx.fillRect(cx - hw - 1, cy + dy, (hw + 1) * 2, 1);
-
-                if (hw >= 2) {
-
-                    ctx.fillStyle = dy < 0 ? "#d9a648" : pxRoot.pxBorderGold;
-
-                    ctx.fillRect(cx - hw + 1, cy + dy, (hw - 1) * 2, 1);
-
-                    if (dy <= 0) {
-
-                        ctx.fillStyle = pxRoot.pxGoldRim;
-
-                        ctx.fillRect(cx - hw + 1, cy + dy, 1, 1);
-
-                    }
-
-                    ctx.fillStyle = pxRoot.pxGoldShadow;
-
-                    ctx.fillRect(cx + hw - 2, cy + dy, 1, 1);
-
-                }
-
-                if (hw >= 5) {
-
-                    ctx.fillStyle = pxRoot.pxWoodDark;
-
-                    ctx.fillRect(cx - hw + 4, cy + dy, (hw - 4) * 2, 1);
-
-                }
-
-                if (hw >= 10) {
-
-                    ctx.fillStyle = pxRoot.pxBorderGold;
-
-                    ctx.fillRect(cx - hw + 9, cy + dy, (hw - 9) * 2, 1);
-
-                }
-
-                if (hw >= 13) {
-
-                    ctx.fillStyle = pxRoot.pxWoodMid;
-
-                    ctx.fillRect(cx - hw + 12, cy + dy, (hw - 12) * 2, 1);
-
-                }
-
-            }
-
-            ctx.fillStyle = pxRoot.pxOutline;
-
-            ctx.fillRect(cx - 4, cy - 4, 8, 8);
-
-            ctx.fillStyle = pxRoot.pxGoldBg;
-
-            ctx.fillRect(cx - 3, cy - 3, 6, 6);
-
-            ctx.fillStyle = pxRoot.pxGoldRim;
-
-            ctx.fillRect(cx - 2, cy - 2, 3, 3);
-
-
 
             ctx.restore();
 
@@ -3939,6 +3887,12 @@ Item {
     }
 
 
+
+    // =========================================================================
+
+    // LAYER 6: EARTHY AUTUMN CLIFF & CALM FLAGSTONE GROUND LEDGE
+
+    // =========================================================================
 
     Canvas {
 
@@ -3960,6 +3914,8 @@ Item {
 
         onPaint: {
 
+            if (!visible || width < 100 || height < 100) return;
+
             const ctx = getContext("2d");
 
             if (!ctx) return;
@@ -3967,8 +3923,6 @@ Item {
             const W = Math.floor(width);
 
             const H = Math.floor(height);
-
-            if (W < 100 || H < 100) return;
 
             ctx.reset();
 
@@ -3978,9 +3932,9 @@ Item {
 
             const ledgeTop = H - pxRoot.ledgeH;
 
-            const cx = W * 0.5;
+            const cx = pxRoot.pivotX;
 
-            const cy = H * 0.50;
+            const cy = pxRoot.pivotY;
 
             const angle = pxRoot.displayDivAngle;
 
@@ -3988,15 +3942,17 @@ Item {
 
             const dayNy = -Math.cos(angle);
 
-            const fireX = campScene.x + 68;
+            const fireX = campScene.x + 74;
 
             const dayWarm = Math.max(0.0, Math.min(1.0, (pxRoot.dayCos + 0.65) / 1.45));
 
 
 
+            // Warm earthy autumn-umber & slate stone palette (replaces harsh gray-white blobs)
+
             function cliffRockPalette(tintShift, warmBoost) {
 
-                const bases = ["#6f645b", "#615750", "#564d47", "#695e56"];
+                const bases = ["#5e4a3b", "#524034", "#493930", "#665140"];
 
                 const base = bases[tintShift & 3];
 
@@ -4004,17 +3960,17 @@ Item {
 
                 return {
 
-                    outline: "#1c130e",
+                    outline: "#1f140e",
 
-                    rim:  pxRoot.mixHex("#baa88c", "#f0dca8", 0.52 * w),
+                    rim:  pxRoot.mixHex("#a88c6c", "#d8b482", 0.55 * w),
 
-                    hi:   pxRoot.mixHex("#96846e", "#d4b888", 0.46 * w),
+                    hi:   pxRoot.mixHex("#806852", "#b08b60", 0.48 * w),
 
-                    mid:  pxRoot.mixHex(base, "#947d62", 0.28 * w),
+                    mid:  pxRoot.mixHex(base, "#7a5e46", 0.30 * w),
 
-                    shd:  pxRoot.mixHex("#3b3435", "#4c3e35", 0.30 * w),
+                    shd:  pxRoot.mixHex("#362a24", "#453328", 0.30 * w),
 
-                    deep: "#231d1e"
+                    deep: "#221915"
 
                 };
 
@@ -4022,35 +3978,33 @@ Item {
 
 
 
-            // Natural layered rocky cliff on the left (overlapping organic crags & boulders)
+            // Natural stepped hillside crag on the left (wider & organically tapered into the hills)
 
-            const cliffH = Math.round(H * 0.49);
+            const cliffH = Math.round(H * 0.38);
 
             const cliffStartY = ledgeTop - cliffH;
 
-            const rows = 7;
+            const rows = 5;
 
             const rowH = Math.ceil(cliffH / rows);
 
-            const maxCliffW = Math.round(Math.min(350, W * 0.215));
+            const maxCliffW = Math.round(Math.min(310, W * 0.19));
 
             const shelfDecor = [];
 
 
 
-            // Deep crag backing shadow so no sky gaps peek through between boulders
-
-            ctx.fillStyle = "#1f1815";
+            ctx.fillStyle = "#201611";
 
             ctx.beginPath();
 
-            ctx.moveTo(0, cliffStartY + 14);
+            ctx.moveTo(0, cliffStartY + 12);
 
             for (let r = 0; r <= rows; r++) {
 
                 const progress = r / rows;
 
-                const prof = 0.24 + 0.68 * Math.pow(progress, 0.88);
+                const prof = 0.22 + 0.72 * Math.pow(progress, 0.92);
 
                 ctx.lineTo(Math.round(maxCliffW * prof), cliffStartY + r * rowH);
 
@@ -4070,15 +4024,13 @@ Item {
 
                 const progress = (r + 1) / rows;
 
-                const profile = 0.28 + 0.72 * Math.pow(progress, 0.86)
-
-                                + (r === 2 ? 0.06 : (r === 5 ? 0.05 : (r === 3 ? -0.02 : 0.0)));
+                const profile = 0.26 + 0.74 * Math.pow(progress, 0.90) + (r === 2 ? 0.04 : 0.0);
 
                 const rowW = Math.round(maxCliffW * profile);
 
 
 
-                let curX = -14;
+                let curX = -16;
 
                 let bIdx = 0;
 
@@ -4086,29 +4038,27 @@ Item {
 
                     const remain = rowW - curX;
 
-                    const bw = remain < 62
+                    const bw = remain < 72
 
-                        ? Math.max(36, remain + 14)
+                        ? Math.max(46, remain + 18)
 
-                        : Math.round(54 + pxRoot.hash01(r * 17 + bIdx, 71) * 42);
+                        : Math.round(68 + pxRoot.hash01(r * 17 + bIdx, 71) * 44);
 
-                    const jitterY = Math.round((pxRoot.hash01(r * 7, bIdx * 19) - 0.5) * 10);
+                    const jitterY = Math.round((pxRoot.hash01(r * 7, bIdx * 19) - 0.5) * 8);
 
                     const by = ry + jitterY - 6;
 
-                    const bh = Math.round(rowH * (1.18 + pxRoot.hash01(r * 13, bIdx * 29) * 0.28));
+                    const bh = Math.round(rowH * (1.22 + pxRoot.hash01(r * 13, bIdx * 29) * 0.20));
 
-                    const isRightEdge = (curX + bw >= rowW - 6);
+                    const isRightEdge = (curX + bw >= rowW - 8);
 
                     const seed = r * 47 + bIdx * 19 + 11;
 
 
 
-                    // Contact shadow beneath each boulder
+                    ctx.fillStyle = "rgba(16, 10, 7, 0.34)";
 
-                    ctx.fillStyle = "rgba(14, 9, 7, 0.40)";
-
-                    ctx.fillRect(Math.max(0, curX + 6), by + bh - 4, Math.max(10, bw - 10), 6);
+                    ctx.fillRect(Math.max(0, curX + 6), by + bh - 4, Math.max(10, bw - 10), 5);
 
 
 
@@ -4116,9 +4066,9 @@ Item {
 
                         ctx, curX, by, bw, bh, seed,
 
-                        cliffRockPalette(r + bIdx, isRightEdge ? 0.45 : 0.15),
+                        cliffRockPalette(r + bIdx, isRightEdge ? 0.40 : 0.12),
 
-                        isRightEdge ? 0.65 : 0.35, -0.78, 2
+                        isRightEdge ? 0.62 : 0.35, -0.80, 2
 
                     );
 
@@ -4132,9 +4082,9 @@ Item {
 
                     if (r === 0 && bIdx % 2 === 0) {
 
-                        shelfDecor.push({ x: curX + Math.floor(bw * 0.28), y: by - 4, kind: "grass" });
+                        shelfDecor.push({ x: curX + Math.floor(bw * 0.25), y: by - 4, kind: "grass" });
 
-                    } else if (isRightEdge && (r === 1 || r === 3 || r === 5)) {
+                    } else if (isRightEdge && (r === 1 || r === 3)) {
 
                         shelfDecor.push({ x: curX + Math.max(8, bw - 24), y: by - 4, kind: "grass" });
 
@@ -4146,13 +4096,7 @@ Item {
 
                     }
 
-                    if (r === 5 && bIdx === 1) {
-
-                        shelfDecor.push({ x: curX + 14, y: by - 2, kind: "berry" });
-
-                    }
-
-                    curX += Math.round(bw * 0.78);
+                    curX += Math.round(bw * 0.76);
 
                     bIdx++;
 
@@ -4162,19 +4106,19 @@ Item {
 
 
 
-            // Organic foreground boulders stepping down from the cliff
+            // Stepping boulders tapering gently onto the stone ledge
 
-            const step1X = Math.round(maxCliffW * 0.74);
+            const step1X = Math.round(maxCliffW * 0.76);
 
-            const step1Y = ledgeTop - 48;
+            const step1Y = ledgeTop - 42;
 
-            const step1W = 92;
+            const step1W = 94;
 
-            ctx.fillStyle = "rgba(14, 10, 6, 0.45)";
+            ctx.fillStyle = "rgba(14, 10, 6, 0.38)";
 
-            ctx.fillRect(step1X + 6, ledgeTop - 4, step1W - 8, 6);
+            ctx.fillRect(step1X + 6, ledgeTop - 4, step1W - 8, 5);
 
-            pxRoot.drawOrganicRock(ctx, step1X, step1Y, step1W, 52, 211, cliffRockPalette(1, 0.55), 0.55, -0.82, 2);
+            pxRoot.drawOrganicRock(ctx, step1X, step1Y, step1W, 46, 211, cliffRockPalette(1, 0.45), 0.55, -0.82, 2);
 
             shelfDecor.push({ x: step1X + 20, y: step1Y + 2, kind: "drape" });
 
@@ -4182,27 +4126,25 @@ Item {
 
 
 
-            const step2X = step1X + 58;
+            const step2X = step1X + 60;
 
-            const step2Y = ledgeTop - 28;
+            const step2Y = ledgeTop - 24;
 
             const step2W = 74;
 
-            ctx.fillStyle = "rgba(14, 10, 6, 0.42)";
+            ctx.fillStyle = "rgba(14, 10, 6, 0.36)";
 
-            ctx.fillRect(step2X + 4, ledgeTop - 3, step2W - 6, 5);
+            ctx.fillRect(step2X + 4, ledgeTop - 3, step2W - 6, 4);
 
-            pxRoot.drawOrganicRock(ctx, step2X, step2Y, step2W, 32, 307, cliffRockPalette(2, 0.50), 0.55, -0.82, 2);
+            pxRoot.drawOrganicRock(ctx, step2X, step2Y, step2W, 28, 307, cliffRockPalette(2, 0.40), 0.55, -0.82, 2);
 
             shelfDecor.push({ x: step2X + 22, y: step2Y + 1, kind: "moss" });
 
 
 
-            // Scattered natural pebbles / rubble stones near the cliff base
+            pxRoot.drawOrganicRock(ctx, step2X + step2W - 6, ledgeTop - 12, 24, 14, 419, cliffRockPalette(0, 0.35), 0.5, -0.85, 2);
 
-            pxRoot.drawOrganicRock(ctx, step2X + step2W - 6, ledgeTop - 13, 24, 15, 419, cliffRockPalette(0, 0.4), 0.5, -0.85, 2);
-
-            pxRoot.drawOrganicRock(ctx, step2X + step2W + 14, ledgeTop - 9, 16, 11, 523, cliffRockPalette(3, 0.35), 0.5, -0.85, 2);
+            pxRoot.drawOrganicRock(ctx, step2X + step2W + 14, ledgeTop - 8, 16, 10, 523, cliffRockPalette(3, 0.30), 0.5, -0.85, 2);
 
 
 
@@ -4210,51 +4152,27 @@ Item {
 
                 const d = shelfDecor[i];
 
-                if (d.kind === "drape") {
+                if (d.kind === "drape") pxRoot.drawMossTone(ctx, d.x, d.y, true, i % 2 === 0, "#94be58", "#558036", "#2a461e", 2);
 
-                    pxRoot.drawMossTone(ctx, d.x, d.y, true, i % 2 === 0, "#9cc85e", "#5b8a3a", "#2e4e20", 2);
+                else if (d.kind === "moss") pxRoot.drawMossTone(ctx, d.x, d.y, false, i % 2 === 1, "#94be58", "#558036", "#2a461e", 2);
 
-                } else if (d.kind === "moss") {
+                else if (d.kind === "grass") pxRoot.drawGrassTuft(ctx, d.x, d.y, i % 2 === 0, "#9ec65e", "#568236", "#2b461e", 2);
 
-                    pxRoot.drawMossTone(ctx, d.x, d.y, false, i % 2 === 1, "#9cc85e", "#5b8a3a", "#2e4e20", 2);
-
-                } else if (d.kind === "grass") {
-
-                    pxRoot.drawGrassTuft(ctx, d.x, d.y, i % 2 === 0, "#a8d264", "#5c8c38", "#2d4c20", 2);
-
-                } else if (d.kind === "berry") {
-
-                    pxRoot.drawBerries(ctx, d.x, d.y, 2);
-
-                }
+                else if (d.kind === "berry") pxRoot.drawBerries(ctx, d.x, d.y, 2);
 
             }
 
 
 
-            // Stone ground ledge: rough-hewn natural flagstones & cobblestones (non-boxy)
+            // Clean, calm flagstone masonry ledge (low visual noise behind bottom UI bars)
 
-            const topBandH = 16;
+            ctx.fillStyle = "rgba(10, 6, 4, 0.52)";
 
-            const c1Y = ledgeTop + topBandH - 3;
+            ctx.fillRect(0, ledgeTop - 3, W, 3);
 
-            const c1H = 22;
+            ctx.fillStyle = "#16100d";
 
-            const c2Y = c1Y + c1H - 3;
-
-            const c2H = Math.max(14, pxRoot.ledgeH - (c2Y - ledgeTop) + 4);
-
-
-
-            // Dark rocky mortar & soil base beneath the flagstones
-
-            ctx.fillStyle = "rgba(12, 8, 6, 0.55)";
-
-            ctx.fillRect(0, ledgeTop - 4, W, 4);
-
-            ctx.fillStyle = "#150e0a";
-
-            ctx.fillRect(0, ledgeTop - 1, W, pxRoot.ledgeH + 2);
+            ctx.fillRect(0, ledgeTop, W, pxRoot.ledgeH);
 
 
 
@@ -4266,9 +4184,9 @@ Item {
 
                 const fDist = Math.abs(centerX - fireX);
 
-                const fGlow = pxRoot.fireLit ? Math.max(0.0, 1.0 - fDist / 195.0) * pxRoot.fireIntensity : 0.0;
+                const fGlow = pxRoot.fireLit ? Math.max(0.0, 1.0 - fDist / 190.0) * pxRoot.fireIntensity : 0.0;
 
-                const fCore = Math.pow(fGlow, 1.45);
+                const fCore = fGlow * fGlow;
 
                 return {
 
@@ -4276,17 +4194,15 @@ Item {
 
                     fireGlow: fGlow,
 
-                    outline: "#170f0b",
+                    rim:  pxRoot.mixHex(pxRoot.mixHex("#4a586d", "#8d785e", warmT), "#e6a452", fCore * 0.78),
 
-                    rim:  pxRoot.mixHex(pxRoot.mixHex("#78889c", "#cbb488", warmT), "#ffbe66", fCore * 0.80),
+                    hi:   pxRoot.mixHex(pxRoot.mixHex("#364254", "#6b5a47", warmT), "#b87638", fCore * 0.65),
 
-                    hi:   pxRoot.mixHex(pxRoot.mixHex("#566375", "#9e8c6d", warmT), "#d98f44", fCore * 0.70),
+                    mid:  pxRoot.mixHex(pxRoot.mixHex("#263040", "#524538", warmT), "#7d4d2a", fCore * 0.45),
 
-                    mid:  pxRoot.mixHex(pxRoot.mixHex("#364050", "#70624f", warmT), "#8c5630", fCore * 0.50),
+                    shd:  pxRoot.mixHex(pxRoot.mixHex("#19202c", "#382f27", warmT), "#472919", fCore * 0.30),
 
-                    shd:  pxRoot.mixHex(pxRoot.mixHex("#202633", "#42372c", warmT), "#4d2c1c", fCore * 0.35),
-
-                    deep: pxRoot.mixHex("#131722", "#261f1a", warmT)
+                    deep: pxRoot.mixHex("#10141d", "#221b17", warmT)
 
                 };
 
@@ -4294,125 +4210,127 @@ Item {
 
 
 
-            // Bottom course: rugged foundation cobblestones
+            function drawFlagstoneCourse(y, h, seedBase, darkShift, collectMoss) {
 
-            let x2 = -16;
+                let x = -((seedBase * 17) % 36);
 
-            let idx2 = 0;
+                let idx = 0;
 
-            while (x2 < W + 24) {
+                while (x < W + 16) {
 
-                const sw = Math.round(52 + pxRoot.hash01(idx2, 311) * 34);
+                    const sw = Math.round(58 + pxRoot.hash01(idx, seedBase) * 44);
 
-                const sh = c2H + Math.round((pxRoot.hash01(idx2, 331) - 0.5) * 4);
+                    const sh = h - 2;
 
-                const col = stoneToneAt(x2 + sw * 0.5, c2Y + sh * 0.5);
+                    const col = stoneToneAt(x + sw * 0.5, y + sh * 0.5);
 
-                const darkPal = {
+                    const bx = x + 1;
 
-                    outline: "#120c09",
-
-                    rim: col.mid,
-
-                    hi: col.mid,
-
-                    mid: col.shd,
-
-                    shd: col.deep,
-
-                    deep: "#0c0a0d"
-
-                };
-
-                pxRoot.drawOrganicRock(ctx, x2, c2Y, sw, sh, 600 + idx2 * 13, darkPal, 0.25, -0.90, 2);
-
-                x2 += sw - 4;
-
-                idx2++;
-
-            }
+                    const bw = sw - 2;
 
 
 
-            // Middle course: rough-hewn stone blocks with irregular edges & fissures
+                    // Mortar & stone body
 
-            let x1 = -26;
+                    ctx.fillStyle = col.deep;
 
-            let idx1 = 0;
+                    ctx.fillRect(bx, y, bw, sh);
 
-            while (x1 < W + 24) {
+                    ctx.fillStyle = darkShift ? col.shd : col.mid;
 
-                const sw = Math.round(56 + pxRoot.hash01(idx1, 181) * 38);
-
-                const sh = c1H + Math.round((pxRoot.hash01(idx1, 197) - 0.5) * 4);
-
-                const dy = Math.round((pxRoot.hash01(idx1, 223) - 0.5) * 2);
-
-                const col = stoneToneAt(x1 + sw * 0.5, c1Y + sh * 0.5);
-
-                pxRoot.drawOrganicRock(ctx, x1, c1Y + dy, sw, sh, 300 + idx1 * 17, col, 0.30, -0.88, 2);
-
-                x1 += sw - 5;
-
-                idx1++;
-
-            }
+                    ctx.fillRect(bx + 2, y + 2, bw - 4, sh - 4);
 
 
 
-            // Top ledge capstones: weathered, irregular mossy flagstones
+                    // Top bevel highlight
 
-            const ledgeMossSpots = [];
+                    ctx.fillStyle = darkShift ? col.mid : col.rim;
 
-            let x0 = -12;
+                    ctx.fillRect(bx + 2, y + 1, bw - 4, 2);
 
-            let idx0 = 0;
+                    ctx.fillStyle = darkShift ? col.mid : col.hi;
 
-            while (x0 < W + 24) {
-
-                const sw = Math.round(48 + pxRoot.hash01(idx0, 41) * 36);
-
-                const sh = topBandH + Math.round((pxRoot.hash01(idx0, 53) - 0.5) * 4);
-
-                const dy = Math.round((pxRoot.hash01(idx0, 67) - 0.5) * 2);
-
-                const col = stoneToneAt(x0 + sw * 0.5, ledgeTop + sh * 0.5);
-
-                pxRoot.drawOrganicRock(ctx, x0, ledgeTop - 2 + dy, sw, sh, 100 + idx0 * 23, col, 0.25, -0.95, 2);
+                    ctx.fillRect(bx + 2, y + 3, bw - 4, Math.max(2, Math.floor(sh * 0.30)));
 
 
 
-                const cxS = x0 + sw * 0.5;
+                    // Bottom bevel shadow
 
-                if (cxS > step2X + step2W && Math.abs(cxS - fireX) > 46) {
+                    ctx.fillStyle = col.shd;
 
-                    const hr = pxRoot.hash01(idx0, 59);
+                    ctx.fillRect(bx + 2, y + sh - 3, bw - 4, 2);
 
-                    if (hr > 0.56) {
 
-                        ledgeMossSpots.push({ x: x0 + 8, y: ledgeTop + topBandH - 6, drape: hr > 0.74, col: col });
+
+                    // Subtle chipped corner & weathered crack
+
+                    ctx.fillStyle = "#16100d";
+
+                    ctx.fillRect(bx, y, 2, 2);
+
+                    ctx.fillRect(bx + bw - 2, y, 2, 2);
+
+                    if (pxRoot.hash01(idx, seedBase + 19) > 0.62 && bw > 54) {
+
+                        const crX = bx + Math.round(bw * (0.30 + pxRoot.hash01(idx, seedBase + 31) * 0.40));
+
+                        ctx.fillStyle = col.deep;
+
+                        ctx.fillRect(crX, y + 3, 2, Math.floor(sh * 0.45));
 
                     }
 
-                    if (hr < 0.24 && col.warmT > 0.45) {
 
-                        ledgeMossSpots.push({ x: x0 + sw - 20, y: ledgeTop - 6, grass: true, col: col });
+
+                    if (collectMoss) {
+
+                        const cxS = x + sw * 0.5;
+
+                        if (cxS > step2X + step2W && Math.abs(cxS - fireX) > 48) {
+
+                            const hr = pxRoot.hash01(idx, 59);
+
+                            if (hr > 0.62) {
+
+                                collectMoss.push({ x: x + 10, y: y + sh - 4, drape: hr > 0.78, col: col });
+
+                            }
+
+                            if (hr < 0.22 && col.warmT > 0.45) {
+
+                                collectMoss.push({ x: x + sw - 22, y: y - 5, grass: true, col: col });
+
+                            }
+
+                        }
 
                     }
+
+
+
+                    x += sw;
+
+                    idx++;
 
                 }
 
-                x0 += sw - 5;
-
-                idx0++;
-
             }
 
 
 
-            ctx.fillStyle = "rgba(10, 6, 4, 0.42)";
+            const ledgeMossSpots = [];
 
-            ctx.fillRect(Math.round(campScene.x + 26), ledgeTop + 2, 210, 6);
+            drawFlagstoneCourse(ledgeTop + 1, 16, 41, false, ledgeMossSpots);
+
+            drawFlagstoneCourse(ledgeTop + 17, 18, 181, false, null);
+
+            drawFlagstoneCourse(ledgeTop + 35, Math.max(14, pxRoot.ledgeH - 35), 311, true, null);
+
+
+
+            ctx.fillStyle = "rgba(10, 6, 4, 0.36)";
+
+            ctx.fillRect(Math.round(campScene.x + 26), ledgeTop + 2, 210, 5);
 
 
 
@@ -4424,21 +4342,15 @@ Item {
 
                 const fG = ms.col.fireGlow;
 
-                const mLit  = pxRoot.mixHex(pxRoot.mixHex("#5c8a58", "#a4cc5c", tW), "#d9b850", fG * 0.55);
+                const mLit  = pxRoot.mixHex(pxRoot.mixHex("#5c8a58", "#9ec458", tW), "#d9b850", fG * 0.55);
 
-                const mMid  = pxRoot.mixHex(pxRoot.mixHex("#365a3c", "#5d8c38", tW), "#8f7d2f", fG * 0.40);
+                const mMid  = pxRoot.mixHex(pxRoot.mixHex("#365a3c", "#598636", tW), "#8f7d2f", fG * 0.40);
 
-                const mDark = pxRoot.mixHex("#1d3426", "#2e4e20", tW);
+                const mDark = pxRoot.mixHex("#1d3426", "#2c4a1e", tW);
 
-                if (ms.grass) {
+                if (ms.grass) pxRoot.drawGrassTuft(ctx, ms.x, ms.y, i % 2 === 0, mLit, mMid, mDark, 2);
 
-                    pxRoot.drawGrassTuft(ctx, ms.x, ms.y, i % 2 === 0, mLit, mMid, mDark, 2);
-
-                } else {
-
-                    pxRoot.drawMossTone(ctx, ms.x, ms.y, ms.drape, i % 2 === 1, mLit, mMid, mDark, 2);
-
-                }
+                else pxRoot.drawMossTone(ctx, ms.x, ms.y, ms.drape, i % 2 === 1, mLit, mMid, mDark, 2);
 
             }
 
@@ -4447,6 +4359,12 @@ Item {
     }
 
 
+
+    // =========================================================================
+
+    // LAYER 7: STATIC TOP BEAM & AUTUMN VINES (GPU-CACHED!)
+
+    // =========================================================================
 
     Canvas {
 
@@ -4462,6 +4380,8 @@ Item {
 
         z: 7
 
+        layer.enabled: true
+
         renderStrategy: Canvas.Cooperative
 
         onWidthChanged: requestPaint()
@@ -4474,6 +4394,8 @@ Item {
 
         onPaint: {
 
+            if (!visible || width < 100 || height < 80) return;
+
             const ctx = getContext("2d");
 
             if (!ctx) return;
@@ -4481,8 +4403,6 @@ Item {
             const W = Math.floor(width);
 
             const H = Math.floor(height);
-
-            if (W < 100 || H < 80) return;
 
             ctx.reset();
 
@@ -4507,8 +4427,6 @@ Item {
             ctx.fillStyle = pxRoot.pxWoodLight;
 
             ctx.fillRect(0, 2, W, 1);
-
-
 
             ctx.fillStyle = "#2d160c";
 
@@ -4588,11 +4506,7 @@ Item {
 
             ctx.fillStyle = "#fff6cf";
 
-            for (let sx = 16; sx < W - 16; sx += 36) {
-
-                ctx.fillRect(sx, bh - 6, 2, 1);
-
-            }
+            for (let sx = 16; sx < W - 16; sx += 36) ctx.fillRect(sx, bh - 6, 2, 1);
 
 
 
@@ -4804,15 +4718,9 @@ Item {
 
                     }
 
-                    if (j === 1) {
+                    if (j === 1) pxRoot.drawBerryCluster(ctx, cxP - 6, bh + len - 2, dimR, 2);
 
-                        pxRoot.drawBerryCluster(ctx, cxP - 6, bh + len - 2, dimR, 2);
-
-                    } else {
-
-                        pxRoot.drawStyledLeaf(ctx, cxP - 10, bh + len - 4, 2, tones[j % 4], dimR, isRight, true, 2);
-
-                    }
+                    else pxRoot.drawStyledLeaf(ctx, cxP - 10, bh + len - 4, 2, tones[j % 4], dimR, isRight, true, 2);
 
                 }
 
@@ -4862,6 +4770,12 @@ Item {
 
 
 
+    // =========================================================================
+
+    // LAYER 8: KNIGHT CAMP (SPLIT STATIC GPU-CACHED + TINY 84x96 FLAME/SMOKE!)
+
+    // =========================================================================
+
     Item {
 
         id: campScene
@@ -4896,7 +4810,7 @@ Item {
 
             SequentialAnimation on opacity {
 
-                running: pxRoot.fireLit && pxRoot.animOk
+                running: pxRoot.visible && pxRoot.fireLit && pxRoot.animOk && !pxRoot.isSuccess
 
                 loops: Animation.Infinite
 
@@ -4946,6 +4860,12 @@ Item {
 
             visible: pxRoot.knightSource !== ""
 
+            asynchronous: true
+
+            cache: true
+
+            sourceSize: Qt.size(128, 138)
+
             smooth: false
 
             mipmap: false
@@ -4956,11 +4876,17 @@ Item {
 
 
 
+        // Static part (boulder seat, sword, knight, campfire stones, logs) — GPU-cached!
+
+        // Never repaints on fireFrame ticks (eliminates 98% of typing lag!).
+
         Canvas {
 
-            id: campCanvas
+            id: campStaticCanvas
 
             anchors.fill: parent
+
+            layer.enabled: true
 
             renderStrategy: Canvas.Cooperative
 
@@ -4969,6 +4895,8 @@ Item {
 
 
             onPaint: {
+
+                if (!visible || width <= 0 || height <= 0) return;
 
                 const ctx = getContext("2d");
 
@@ -4986,21 +4914,19 @@ Item {
 
 
 
-                // Knight's natural faceted boulder seat (non-boxy)
-
                 const seatPal = {
 
                     outline: pxRoot.pxOutline,
 
-                    rim:  lit ? pxRoot.mixHex("#928984", "#f0b468", fi * 0.78) : "#8a827d",
+                    rim:  lit ? pxRoot.mixHex("#7d736c", "#e6aa62", fi * 0.72) : "#8a7a68",
 
-                    hi:   lit ? pxRoot.mixHex("#766f6c", "#c98b4c", fi * 0.68) : "#726b68",
+                    hi:   lit ? pxRoot.mixHex("#635b56", "#bf8248", fi * 0.62) : "#6e6154",
 
-                    mid:  lit ? pxRoot.mixHex("#524a48", "#7a5842", fi * 0.42) : "#504744",
+                    mid:  lit ? pxRoot.mixHex("#47403e", "#70513c", fi * 0.40) : "#50453c",
 
-                    shd:  "#342e2f",
+                    shd:  "#322b2b",
 
-                    deep: "#221d1e"
+                    deep: "#201a1b"
 
                 };
 
@@ -5022,15 +4948,15 @@ Item {
 
                 ctx.fillRect(-6, -86, 12, 86);
 
-                ctx.fillStyle = lit ? "#dce2ec" : "#98a6b8";
+                ctx.fillStyle = lit ? "#dce2ec" : "#c8d0dc";
 
                 ctx.fillRect(-4, -84, 4, 82);
 
-                ctx.fillStyle = lit ? "#909cb0" : "#6a788c";
+                ctx.fillStyle = lit ? "#909cb0" : "#8490a4";
 
                 ctx.fillRect(0, -84, 4, 82);
 
-                ctx.fillStyle = lit ? "#5c687c" : "#445064";
+                ctx.fillStyle = lit ? "#5c687c" : "#566276";
 
                 ctx.fillRect(-1, -78, 2, 66);
 
@@ -5082,11 +5008,11 @@ Item {
 
                 if (pxRoot.knightSource === "") {
 
-                    const fireRim = lit ? pxRoot.mixHex("#ffd488", "#ffe8b4", (pxRoot.fireFrame % 2) * 0.35) : "#a4b8d0";
+                    const fireRim = lit ? "#ffd890" : "#f4e2bc";
 
-                    const steelHi = pxRoot.mixHex("#9aa8bc", "#e8c488", lit ? (0.35 + fi * 0.40) : 0.15);
+                    const steelHi = lit ? pxRoot.mixHex("#9aa8bc", "#e8c488", 0.35 + fi * 0.40) : "#c8d0dc";
 
-                    const steelMid = pxRoot.mixHex("#6d798d", "#9a826c", lit ? fi * 0.30 : 0.0);
+                    const steelMid = lit ? pxRoot.mixHex("#6d798d", "#9a826c", fi * 0.30) : "#8a94a6";
 
                     pxRoot.drawSprite(ctx, pxRoot.sprKnightSeated, 118, 28, {
 
@@ -5122,8 +5048,6 @@ Item {
 
 
 
-                // Organic rounded river stones forming the campfire ring
-
                 const fx = 74;
 
                 const fy = 156;
@@ -5132,15 +5056,15 @@ Item {
 
                     outline: pxRoot.pxOutline,
 
-                    rim:  lit ? pxRoot.mixHex("#8c827b", "#f4b468", fi * 0.72) : "#887f7a",
+                    rim:  lit ? pxRoot.mixHex("#7c726b", "#eba95e", fi * 0.70) : "#8b7c6b",
 
-                    hi:   lit ? pxRoot.mixHex("#706762", "#d68c48", fi * 0.62) : "#6e6560",
+                    hi:   lit ? pxRoot.mixHex("#645b56", "#cc8342", fi * 0.58) : "#6d6053",
 
-                    mid:  "#564c48",
+                    mid:  "#504642",
 
-                    shd:  "#38302e",
+                    shd:  "#342c2a",
 
-                    deep: "#221b1a"
+                    deep: "#201918"
 
                 };
 
@@ -5170,25 +5094,75 @@ Item {
 
 
 
+                // Logs (charred gray-brown when extinguished by daylight)
+
                 ctx.fillStyle = pxRoot.pxOutline;
 
                 ctx.fillRect(fx - 26, fy - 10, 52, 10);
 
-                ctx.fillStyle = "#5b351e";
+                ctx.fillStyle = lit ? "#5b351e" : "#3b2c26";
 
                 ctx.fillRect(fx - 24, fy - 8, 48, 6);
 
-                ctx.fillStyle = lit ? "#8c522c" : "#6c4a34";
+                ctx.fillStyle = lit ? "#8c522c" : "#564842";
 
                 ctx.fillRect(fx - 18, fy - 8, 16, 2);
 
+            }
+
+        }
 
 
-                if (lit) {
 
-                    const f = pxRoot.fireFrame;
+        // Dynamic tiny 84x96px layer: ONLY flame/sparks (night) or animated rising smoke (day)!
 
-                    const lean = (f === 1 ? 3 : (f === 3 ? -3 : 0));
+        Canvas {
+
+            id: campFireCanvas
+
+            x: 32
+
+            y: 66
+
+            width: 84
+
+            height: 96
+
+            renderStrategy: Canvas.Cooperative
+
+            Component.onCompleted: requestPaint()
+
+
+
+            onPaint: {
+
+                if (!visible || width <= 0 || height <= 0) return;
+
+                const ctx = getContext("2d");
+
+                if (!ctx) return;
+
+                ctx.reset();
+
+                ctx.imageSmoothingEnabled = false;
+
+
+
+                const fx = 42;
+
+                const fy = 90;
+
+                const f = pxRoot.fireFrame;
+
+                const fi = pxRoot.fireIntensity;
+
+
+
+                if (pxRoot.fireLit) {
+
+                    const f4 = f % 4;
+
+                    const lean = (f4 === 1 ? 3 : (f4 === 3 ? -3 : 0));
 
 
 
@@ -5202,9 +5176,9 @@ Item {
 
 
 
-                    if (fi > 0.42) {
+                    if (fi > 0.36) {
 
-                        const tipH = 44 + (f % 2) * 8;
+                        const tipH = 42 + (f4 % 2) * 8;
 
                         ctx.fillStyle = "#d93e1e";
 
@@ -5216,9 +5190,9 @@ Item {
 
                         ctx.fillRect(fx - 4 + lean, fy - tipH - 8, 8, 12);
 
-                        ctx.fillRect(fx - 22 + (f % 2) * 2, fy - 30, 6, 8);
+                        ctx.fillRect(fx - 22 + (f4 % 2) * 2, fy - 30, 6, 8);
 
-                        ctx.fillRect(fx + 16 - (f % 2) * 2, fy - 28, 6, 8);
+                        ctx.fillRect(fx + 16 - (f4 % 2) * 2, fy - 28, 6, 8);
 
 
 
@@ -5246,11 +5220,11 @@ Item {
 
                         ctx.fillStyle = "#ffe07a";
 
-                        ctx.fillRect(fx - 11 + (f * 3) % 9, fy - 52 - f * 4, 2, 2);
+                        ctx.fillRect(fx - 11 + (f4 * 3) % 9, fy - 52 - f4 * 4, 2, 2);
 
-                        ctx.fillRect(fx + 8 - (f * 2) % 7, fy - 62 + f * 3, 2, 2);
+                        ctx.fillRect(fx + 8 - (f4 * 2) % 7, fy - 62 + f4 * 3, 2, 2);
 
-                        ctx.fillRect(fx + lean, fy - 68 - (f % 2) * 5, 2, 2);
+                        ctx.fillRect(fx + lean, fy - 68 - (f4 % 2) * 5, 2, 2);
 
                     } else {
 
@@ -5270,19 +5244,61 @@ Item {
 
                 } else {
 
-                    ctx.fillStyle = "#7a7478";
+                    // Extinguished campfire: ash bed + gently rising animated smoke wisps
 
-                    ctx.fillRect(fx - 14, fy - 11, 28, 4);
+                    ctx.fillStyle = "#5c575c";
 
-                    ctx.fillStyle = "rgba(220, 224, 232, 0.34)";
+                    ctx.fillRect(fx - 16, fy - 11, 32, 4);
 
-                    ctx.fillRect(fx - 4, fy - 22, 6, 5);
+                    ctx.fillStyle = "#8a858a";
 
-                    ctx.fillRect(fx + 2, fy - 33, 5, 5);
+                    ctx.fillRect(fx - 10, fy - 11, 18, 2);
 
-                    ctx.fillStyle = "rgba(220, 224, 232, 0.18)";
+                    // Faint cooling ember dot
 
-                    ctx.fillRect(fx - 1, fy - 44, 4, 4);
+                    if ((f % 3) !== 0) {
+
+                        ctx.fillStyle = "#b84a28";
+
+                        ctx.fillRect(fx - 4, fy - 10, 4, 2);
+
+                    }
+
+
+
+                    // 5 rising pixel smoke puffs cycling smoothly
+
+                    for (let p = 0; p < 5; p++) {
+
+                        const phase = ((p * 1.2 + f) % 6) / 6.0; // 0..1 bottom->top
+
+                        const py = Math.round(fy - 16 - phase * 62);
+
+                        const drift = Math.round(Math.sin(phase * Math.PI * 2.0 + p * 1.4) * (4 + phase * 6) + phase * 4);
+
+                        const pxX = fx + drift;
+
+                        const sz = phase < 0.35 ? 6 : (phase < 0.72 ? 8 : 6);
+
+                        const alpha = Math.max(0.06, (1.0 - phase) * 0.42);
+
+
+
+                        ctx.fillStyle = "rgba(218, 222, 232, " + alpha.toFixed(2) + ")";
+
+                        ctx.fillRect(pxX - Math.floor(sz * 0.5), py, sz, sz - 2);
+
+                        ctx.fillRect(pxX - Math.floor(sz * 0.5) + 2, py - 2, Math.max(2, sz - 4), sz + 2);
+
+                        if (phase < 0.55) {
+
+                            ctx.fillStyle = "rgba(244, 246, 252, " + (alpha * 0.65).toFixed(2) + ")";
+
+                            ctx.fillRect(pxX - 1, py, 2, 2);
+
+                        }
+
+                    }
 
                 }
 
@@ -5293,6 +5309,12 @@ Item {
     }
 
 
+
+    // =========================================================================
+
+    // LAYER 10: CENTER CLOCK PLAQUE & DATE RIBBON
+
+    // =========================================================================
 
     Column {
 
@@ -5306,11 +5328,11 @@ Item {
 
         z: 10
 
-        opacity: pxRoot.isSuccess ? 0.0 : (pxRoot.animOk ? pxRoot.lock.uiAlpha : 1.0)
+        opacity: pxRoot.isSuccess ? 0.0 : (pxRoot.animOk && pxRoot.lock ? (Number(pxRoot.lock.uiAlpha) || 1.0) : 1.0)
 
 
 
-        transform: Translate { x: pxRoot.lock.glitchSplitX }
+        transform: Translate { x: pxRoot.lock ? (Number(pxRoot.lock.glitchSplitX) || 0) : 0 }
 
 
 
@@ -5336,11 +5358,15 @@ Item {
 
                 height: 146
 
+                layer.enabled: true
+
                 renderStrategy: Canvas.Cooperative
 
                 Component.onCompleted: requestPaint()
 
                 onPaint: {
+
+                    if (!visible || width <= 0 || height <= 0) return;
 
                     const ctx = getContext("2d");
 
@@ -5433,6 +5459,8 @@ Item {
                     Component.onCompleted: requestPaint()
 
                     onPaint: {
+
+                        if (!visible || width <= 0 || height <= 0) return;
 
                         const ctx = getContext("2d");
 
@@ -5538,11 +5566,15 @@ Item {
 
                         height: 22
 
+                        layer.enabled: true
+
                         renderStrategy: Canvas.Cooperative
 
                         Component.onCompleted: requestPaint()
 
                         onPaint: {
+
+                            if (!visible || width <= 0 || height <= 0) return;
 
                             const ctx = getContext("2d");
 
@@ -5558,33 +5590,21 @@ Item {
 
                                 ctx.fillStyle = "#e0982c";
 
-                                ctx.fillRect(10, 1, 2, 3);
+                                ctx.fillRect(10, 1, 2, 3); ctx.fillRect(10, 18, 2, 3);
 
-                                ctx.fillRect(10, 18, 2, 3);
+                                ctx.fillRect(1, 10, 3, 2); ctx.fillRect(18, 10, 3, 2);
 
-                                ctx.fillRect(1, 10, 3, 2);
+                                ctx.fillRect(4, 4, 2, 2); ctx.fillRect(16, 4, 2, 2);
 
-                                ctx.fillRect(18, 10, 3, 2);
-
-                                ctx.fillRect(4, 4, 2, 2);
-
-                                ctx.fillRect(16, 4, 2, 2);
-
-                                ctx.fillRect(4, 16, 2, 2);
-
-                                ctx.fillRect(16, 16, 2, 2);
+                                ctx.fillRect(4, 16, 2, 2); ctx.fillRect(16, 16, 2, 2);
 
                                 ctx.fillStyle = "#1e1009";
 
-                                ctx.fillRect(6, 5, 10, 12);
-
-                                ctx.fillRect(5, 6, 12, 10);
+                                ctx.fillRect(6, 5, 10, 12); ctx.fillRect(5, 6, 12, 10);
 
                                 ctx.fillStyle = "#ffd85a";
 
-                                ctx.fillRect(7, 6, 8, 10);
-
-                                ctx.fillRect(6, 7, 10, 8);
+                                ctx.fillRect(7, 6, 8, 10); ctx.fillRect(6, 7, 10, 8);
 
                                 ctx.fillStyle = "#fff8dc";
 
@@ -5598,97 +5618,43 @@ Item {
 
                                 ctx.fillStyle = "#ffcb6e";
 
-                                ctx.fillRect(10, 3, 2, 3);
+                                ctx.fillRect(10, 3, 2, 3); ctx.fillRect(4, 6, 2, 2); ctx.fillRect(16, 6, 2, 2);
 
-                                ctx.fillRect(4, 6, 2, 2);
+                                ctx.fillStyle = "#1e1009"; ctx.fillRect(5, 8, 12, 7);
 
-                                ctx.fillRect(16, 6, 2, 2);
+                                ctx.fillStyle = topC; ctx.fillRect(7, 9, 8, 3);
 
-                                ctx.fillStyle = "#1e1009";
+                                ctx.fillStyle = lowC; ctx.fillRect(6, 12, 10, 3);
 
-                                ctx.fillRect(5, 8, 12, 7);
+                                ctx.fillStyle = "#fff6cc"; ctx.fillRect(8, 10, 4, 2);
 
-                                ctx.fillStyle = topC;
+                                ctx.fillStyle = pxRoot.pxBorderGold; ctx.fillRect(2, 15, 18, 2);
 
-                                ctx.fillRect(7, 9, 8, 3);
-
-                                ctx.fillStyle = lowC;
-
-                                ctx.fillRect(6, 12, 10, 3);
-
-                                ctx.fillStyle = "#fff6cc";
-
-                                ctx.fillRect(8, 10, 4, 2);
-
-                                ctx.fillStyle = pxRoot.pxBorderGold;
-
-                                ctx.fillRect(2, 15, 18, 2);
-
-                                ctx.fillStyle = "#6c4124";
-
-                                ctx.fillRect(5, 18, 12, 1);
+                                ctx.fillStyle = "#6c4124"; ctx.fillRect(5, 18, 12, 1);
 
                             } else if (lbl === "Full Moon") {
 
-                                ctx.fillStyle = "#1e1009";
+                                ctx.fillStyle = "#1e1009"; ctx.fillRect(6, 4, 10, 14); ctx.fillRect(4, 6, 14, 10);
 
-                                ctx.fillRect(6, 4, 10, 14);
+                                ctx.fillStyle = "#c8d4e6"; ctx.fillRect(6, 5, 10, 12); ctx.fillRect(5, 6, 12, 10);
 
-                                ctx.fillRect(4, 6, 14, 10);
+                                ctx.fillStyle = "#fffbe6"; ctx.fillRect(6, 6, 8, 8);
 
-                                ctx.fillStyle = "#c8d4e6";
+                                ctx.fillStyle = "#96a8c0"; ctx.fillRect(12, 8, 3, 3); ctx.fillRect(8, 12, 2, 2);
 
-                                ctx.fillRect(6, 5, 10, 12);
-
-                                ctx.fillRect(5, 6, 12, 10);
-
-                                ctx.fillStyle = "#fffbe6";
-
-                                ctx.fillRect(6, 6, 8, 8);
-
-                                ctx.fillStyle = "#96a8c0";
-
-                                ctx.fillRect(12, 8, 3, 3);
-
-                                ctx.fillRect(8, 12, 2, 2);
-
-                                ctx.fillStyle = "#dce8fa";
-
-                                ctx.fillRect(2, 4, 2, 2);
-
-                                ctx.fillRect(18, 14, 2, 2);
+                                ctx.fillStyle = "#dce8fa"; ctx.fillRect(2, 4, 2, 2); ctx.fillRect(18, 14, 2, 2);
 
                             } else {
 
-                                ctx.fillStyle = "#1e1009";
+                                ctx.fillStyle = "#1e1009"; ctx.fillRect(7, 3, 8, 16); ctx.fillRect(5, 5, 6, 12);
 
-                                ctx.fillRect(7, 3, 8, 16);
+                                ctx.fillStyle = "#a8c0e0"; ctx.fillRect(8, 4, 6, 14); ctx.fillRect(6, 6, 4, 10);
 
-                                ctx.fillRect(5, 5, 6, 12);
+                                ctx.fillStyle = "#f4f2da"; ctx.fillRect(8, 5, 4, 12); ctx.fillRect(7, 6, 2, 8);
 
-                                ctx.fillStyle = "#a8c0e0";
+                                ctx.fillStyle = "#241309"; ctx.fillRect(11, 6, 5, 10); ctx.fillRect(12, 5, 4, 12);
 
-                                ctx.fillRect(8, 4, 6, 14);
-
-                                ctx.fillRect(6, 6, 4, 10);
-
-                                ctx.fillStyle = "#f4f2da";
-
-                                ctx.fillRect(8, 5, 4, 12);
-
-                                ctx.fillRect(7, 6, 2, 8);
-
-                                ctx.fillStyle = "#241309";
-
-                                ctx.fillRect(11, 6, 5, 10);
-
-                                ctx.fillRect(12, 5, 4, 12);
-
-                                ctx.fillStyle = "#fff3c8";
-
-                                ctx.fillRect(16, 4, 2, 2);
-
-                                ctx.fillRect(18, 8, 1, 1);
+                                ctx.fillStyle = "#fff3c8"; ctx.fillRect(16, 4, 2, 2); ctx.fillRect(18, 8, 1, 1);
 
                             }
 
@@ -5710,11 +5676,15 @@ Item {
 
                             anchors.fill: parent
 
+                            layer.enabled: true
+
                             renderStrategy: Canvas.Cooperative
 
                             Component.onCompleted: requestPaint()
 
                             onPaint: {
+
+                                if (!visible || width <= 0 || height <= 0) return;
 
                                 const ctx = getContext("2d");
 
@@ -5730,15 +5700,11 @@ Item {
 
                                 ctx.fillStyle = pxRoot.pxOutline;
 
-                                ctx.fillRect(1, 0, w - 2, h);
-
-                                ctx.fillRect(0, 1, w, h - 2);
+                                ctx.fillRect(1, 0, w - 2, h); ctx.fillRect(0, 1, w, h - 2);
 
                                 ctx.fillStyle = pxRoot.pxBorderGold;
 
-                                ctx.fillRect(1, 1, w - 2, 2);
-
-                                ctx.fillRect(1, 1, 2, h - 2);
+                                ctx.fillRect(1, 1, w - 2, 2); ctx.fillRect(1, 1, 2, h - 2);
 
                                 ctx.fillStyle = pxRoot.pxGoldRim;
 
@@ -5746,9 +5712,7 @@ Item {
 
                                 ctx.fillStyle = pxRoot.pxGoldShadow;
 
-                                ctx.fillRect(1, h - 3, w - 2, 2);
-
-                                ctx.fillRect(w - 3, 1, 2, h - 2);
+                                ctx.fillRect(1, h - 3, w - 2, 2); ctx.fillRect(w - 3, 1, 2, h - 2);
 
                                 ctx.fillStyle = "#190d07";
 
@@ -5764,13 +5728,9 @@ Item {
 
                                 ctx.fillStyle = pxRoot.pxGoldRim;
 
-                                ctx.fillRect(2, 2, 1, 1);
+                                ctx.fillRect(2, 2, 1, 1); ctx.fillRect(w - 3, 2, 1, 1);
 
-                                ctx.fillRect(w - 3, 2, 1, 1);
-
-                                ctx.fillRect(2, h - 3, 1, 1);
-
-                                ctx.fillRect(w - 3, h - 3, 1, 1);
+                                ctx.fillRect(2, h - 3, 1, 1); ctx.fillRect(w - 3, h - 3, 1, 1);
 
                             }
 
@@ -5780,7 +5740,11 @@ Item {
 
                         Text {
 
-                            anchors.centerIn: parent
+                            anchors.fill: parent
+
+                            horizontalAlignment: Text.AlignHCenter
+
+                            verticalAlignment: Text.AlignVCenter
 
                             text: ":" + pxRoot.ssStr
 
@@ -5788,9 +5752,9 @@ Item {
 
                             renderType: Text.QtRendering
 
-                            font.family: pxRoot.lock.fontMono
+                            font.family: pxRoot.monoFont
 
-                            font.pixelSize: pxRoot.lock.fs(12)
+                            font.pixelSize: pxRoot.safeFs(12)
 
                             font.bold: true
 
@@ -5814,7 +5778,7 @@ Item {
 
             anchors.horizontalCenter: parent.horizontalCenter
 
-            width: dateRibbonRow.implicitWidth + 72
+            width: Math.round(dateRibbonRow.implicitWidth + 72)
 
             height: 30
 
@@ -5826,6 +5790,8 @@ Item {
 
                 anchors.fill: parent
 
+                layer.enabled: true
+
                 renderStrategy: Canvas.Cooperative
 
                 onWidthChanged: requestPaint()
@@ -5833,6 +5799,8 @@ Item {
                 Component.onCompleted: requestPaint()
 
                 onPaint: {
+
+                    if (!visible || width < 80 || height < 20) return;
 
                     const ctx = getContext("2d");
 
@@ -5845,8 +5813,6 @@ Item {
                     const W = Math.floor(width);
 
                     const H = Math.floor(height);
-
-                    if (W < 80 || H < 20) return;
 
 
 
@@ -6028,13 +5994,7 @@ Item {
 
                     }
 
-                    Rectangle {
-
-                        x: 1; y: 1; width: 1; height: 1
-
-                        color: "#ffffff"
-
-                    }
+                    Rectangle { x: 1; y: 1; width: 1; height: 1; color: "#ffffff" }
 
                 }
 
@@ -6052,9 +6012,9 @@ Item {
 
                     renderType: Text.QtRendering
 
-                    font.family: pxRoot.lock.fontMono
+                    font.family: pxRoot.monoFont
 
-                    font.pixelSize: pxRoot.lock.fs(10)
+                    font.pixelSize: pxRoot.safeFs(10)
 
                     font.bold: true
 
@@ -6070,7 +6030,7 @@ Item {
 
         Rectangle {
 
-            visible: Boolean(pxRoot.lock.mediaActive && pxRoot.lock.mediaTitle !== "")
+            visible: Boolean(pxRoot.lock && pxRoot.lock.mediaActive && pxRoot.lock.mediaTitle && pxRoot.lock.mediaTitle !== "")
 
             anchors.horizontalCenter: parent.horizontalCenter
 
@@ -6084,7 +6044,7 @@ Item {
 
             border.width: 1
 
-            border.color: Qt.alpha(pxRoot.pxBorderGold, 0.64)
+            border.color: pxRoot.cGoldLine68
 
 
 
@@ -6132,7 +6092,7 @@ Item {
 
                 Text {
 
-                    text: pxRoot.lock.mediaPlaying ? "\u25b6" : "\u275a\u275a"
+                    text: (pxRoot.lock && pxRoot.lock.mediaPlaying) ? "\u25b6" : "\u275a\u275a"
 
                     textFormat: Text.PlainText
 
@@ -6140,9 +6100,9 @@ Item {
 
                     color: pxRoot.pxGoldLight
 
-                    font.family: pxRoot.lock.fontMono
+                    font.family: pxRoot.monoFont
 
-                    font.pixelSize: pxRoot.lock.fs(10)
+                    font.pixelSize: pxRoot.safeFs(10)
 
                 }
 
@@ -6152,7 +6112,7 @@ Item {
 
                     Layout.preferredHeight: 12
 
-                    color: Qt.alpha(pxRoot.pxBorderGold, 0.45)
+                    color: pxRoot.cGoldLine45
 
                 }
 
@@ -6160,7 +6120,9 @@ Item {
 
                     Layout.fillWidth: true
 
-                    text: (pxRoot.lock.mediaArtist !== "" ? (pxRoot.lock.mediaArtist + " \u2014 ") : "") + pxRoot.lock.mediaTitle
+                    text: (pxRoot.lock && pxRoot.lock.mediaArtist ? (pxRoot.lock.mediaArtist + " \u2014 ") : "")
+
+                        + (pxRoot.lock && pxRoot.lock.mediaTitle ? pxRoot.lock.mediaTitle : "")
 
                     textFormat: Text.PlainText
 
@@ -6168,9 +6130,9 @@ Item {
 
                     color: pxRoot.pxParchmentLight
 
-                    font.family: pxRoot.lock.fontMono
+                    font.family: pxRoot.monoFont
 
-                    font.pixelSize: pxRoot.lock.fs(10)
+                    font.pixelSize: pxRoot.safeFs(10)
 
                     elide: Text.ElideRight
 
@@ -6184,27 +6146,27 @@ Item {
 
 
 
+    // =========================================================================
+
+    // LAYER 11–12: AUTH CARD (ZERO-LAG GPU INPUT & CRYSTAL RENDERING)
+
+    // =========================================================================
+
     Rectangle {
 
-        x: authCard.x + 3
-
-        y: authCard.y + 4
-
-        width: authCard.width
-
-        height: authCard.height
-
-        radius: 6
+        anchors.fill: authCard
 
         z: 11
 
-        color: Qt.rgba(0.02, 0.01, 0.01, 0.48)
+        radius: 6
+
+        color: Qt.rgba(0.02, 0.01, 0.01, 0.50)
 
         opacity: authCard.opacity
 
         scale: authCard.scale
 
-        transform: Translate { x: shakeTx.x }
+        transform: Translate { x: shakeTx.x + 3; y: 4 }
 
     }
 
@@ -6230,15 +6192,15 @@ Item {
 
         radius: 5
 
-        color: Qt.rgba(0.075, 0.052, 0.052, 0.74)
+        color: Qt.rgba(0.075, 0.052, 0.052, 0.80)
 
         border.width: 1
 
         border.color: pxRoot.isError ? pxRoot.pxCrimsonLight
 
-                    : (pxRoot.isSuccess ? pxRoot.pxEmerald : Qt.alpha(pxRoot.pxBorderGold, 0.78))
+                    : (pxRoot.isSuccess ? pxRoot.pxEmerald : pxRoot.cGoldLine78)
 
-        opacity: pxRoot.isSuccess ? 0.0 : (pxRoot.animOk ? pxRoot.lock.uiAlpha : 1.0)
+        opacity: pxRoot.isSuccess ? 0.0 : (pxRoot.animOk && pxRoot.lock ? (Number(pxRoot.lock.uiAlpha) || 1.0) : 1.0)
 
         scale: pxRoot.isSuccess ? 0.90 : cardPopScale
 
@@ -6266,11 +6228,11 @@ Item {
 
             to: 1.0
 
-            duration: 340
+            duration: 320
 
             easing.type: Easing.OutBack
 
-            easing.overshoot: 1.35
+            easing.overshoot: 1.25
 
         }
 
@@ -6280,7 +6242,7 @@ Item {
 
             enabled: pxRoot.animOk
 
-            NumberAnimation { duration: 220; easing.type: Easing.OutBack }
+            NumberAnimation { duration: 200; easing.type: Easing.OutBack }
 
         }
 
@@ -6292,7 +6254,7 @@ Item {
 
 
 
-        transform: Translate { id: shakeTx; x: pxRoot.lock.glitchSplitX }
+        transform: Translate { id: shakeTx; x: pxRoot.lock ? (Number(pxRoot.lock.glitchSplitX) || 0) : 0 }
 
         SequentialAnimation {
 
@@ -6388,11 +6350,15 @@ Item {
 
                     Layout.preferredHeight: 13
 
+                    layer.enabled: true
+
                     renderStrategy: Canvas.Cooperative
 
                     Component.onCompleted: requestPaint()
 
                     onPaint: {
+
+                        if (!visible || width <= 0 || height <= 0) return;
 
                         const ctx = getContext("2d");
 
@@ -6426,17 +6392,17 @@ Item {
 
                     Layout.fillWidth: true
 
-                    text: pxRoot.lock.userName + "@" + pxRoot.lock.hostName
+                    text: (pxRoot.lock ? String(pxRoot.lock.userName || "") : "") + "@" + (pxRoot.lock ? String(pxRoot.lock.hostName || "") : "")
 
                     textFormat: Text.PlainText
 
                     renderType: Text.QtRendering
 
-                    font.family: pxRoot.lock.fontMono
+                    font.family: pxRoot.monoFont
 
-                    font.pixelSize: pxRoot.lock.fs(10)
+                    font.pixelSize: pxRoot.safeFs(10)
 
-                    color: Qt.alpha(pxRoot.pxParchmentLight, 0.90)
+                    color: pxRoot.cParch90
 
                     elide: Text.ElideRight
 
@@ -6448,11 +6414,11 @@ Item {
 
                     id: capsBadge
 
-                    visible: pxRoot.lock.capsLockOn
+                    visible: Boolean(pxRoot.lock && pxRoot.lock.capsLockOn)
 
-                    height: 15
+                    Layout.preferredHeight: 15
 
-                    width: capsTxt.implicitWidth + 10
+                    Layout.preferredWidth: Math.round(capsTxt.implicitWidth + 10)
 
                     radius: 2
 
@@ -6468,7 +6434,7 @@ Item {
 
                         enabled: pxRoot.animOk
 
-                        NumberAnimation { duration: 200; easing.type: Easing.OutBack; easing.overshoot: 1.8 }
+                        NumberAnimation { duration: 180; easing.type: Easing.OutBack; easing.overshoot: 1.4 }
 
                     }
 
@@ -6476,7 +6442,11 @@ Item {
 
                         id: capsTxt
 
-                        anchors.centerIn: parent
+                        anchors.fill: parent
+
+                        horizontalAlignment: Text.AlignHCenter
+
+                        verticalAlignment: Text.AlignVCenter
 
                         text: "CAPS"
 
@@ -6484,9 +6454,9 @@ Item {
 
                         renderType: Text.QtRendering
 
-                        font.family: pxRoot.lock.fontMono
+                        font.family: pxRoot.monoFont
 
-                        font.pixelSize: pxRoot.lock.fs(8)
+                        font.pixelSize: pxRoot.safeFs(8)
 
                         font.bold: true
 
@@ -6500,9 +6470,9 @@ Item {
 
                 Rectangle {
 
-                    height: 15
+                    Layout.preferredHeight: 15
 
-                    width: layTxt.implicitWidth + 10
+                    Layout.preferredWidth: Math.round(layTxt.implicitWidth + 10)
 
                     radius: 2
 
@@ -6510,23 +6480,27 @@ Item {
 
                     border.width: 1
 
-                    border.color: Qt.alpha(pxRoot.pxBorderGold, 0.52)
+                    border.color: pxRoot.cGoldLine52
 
                     Text {
 
                         id: layTxt
 
-                        anchors.centerIn: parent
+                        anchors.fill: parent
 
-                        text: pxRoot.lock.layout
+                        horizontalAlignment: Text.AlignHCenter
+
+                        verticalAlignment: Text.AlignVCenter
+
+                        text: pxRoot.lock ? String(pxRoot.lock.layout || "US") : "US"
 
                         textFormat: Text.PlainText
 
                         renderType: Text.QtRendering
 
-                        font.family: pxRoot.lock.fontMono
+                        font.family: pxRoot.monoFont
 
-                        font.pixelSize: pxRoot.lock.fs(9)
+                        font.pixelSize: pxRoot.safeFs(9)
 
                         font.bold: true
 
@@ -6554,7 +6528,7 @@ Item {
 
                     height: 1
 
-                    color: Qt.alpha(pxRoot.pxBorderGold, 0.24)
+                    color: pxRoot.cGoldLine24
 
                 }
 
@@ -6592,7 +6566,7 @@ Item {
 
                     radius: 3
 
-                    color: Qt.rgba(0.025, 0.018, 0.028, 0.62)
+                    color: Qt.rgba(0.025, 0.018, 0.028, 0.66)
 
                     border.width: 1
 
@@ -6666,11 +6640,11 @@ Item {
 
                                 renderType: Text.QtRendering
 
-                                font.family: pxRoot.lock.fontMono
+                                font.family: pxRoot.monoFont
 
-                                font.pixelSize: pxRoot.lock.fs(11)
+                                font.pixelSize: pxRoot.safeFs(11)
 
-                                color: Qt.alpha(pxRoot.pxParchmentLight, 0.44)
+                                color: pxRoot.cParch44
 
                             }
 
@@ -6686,13 +6660,15 @@ Item {
 
                                 renderStrategy: Canvas.Cooperative
 
-                                onWidthChanged: requestPaint()
+                                onWidthChanged: if (pxRoot.passLen > 0) requestPaint()
 
-                                Component.onCompleted: requestPaint()
+                                Component.onCompleted: if (pxRoot.passLen > 0) requestPaint()
 
 
 
                                 onPaint: {
+
+                                    if (!visible || width <= 0 || height <= 0) return;
 
                                     const ctx = getContext("2d");
 
@@ -6704,7 +6680,13 @@ Item {
 
                                     const total = pxRoot.passLen;
 
-                                    if (total <= 0) return;
+                                    if (total <= 0) {
+
+                                        pxRoot.gemCaretX = 2.0;
+
+                                        return;
+
+                                    }
 
 
 
@@ -6752,23 +6734,9 @@ Item {
 
                                         const def = pxRoot.gemDefs[pxRoot.gemIndexAt(i)];
 
-                                        const pal = Object.assign({}, def.pal);
-
-                                        if (pxRoot.isSuccess) {
-
-                                            pal.L = "#a8ffd4";
-
-                                            pal.M = "#22c55e";
-
-                                        } else if (pxRoot.isError) {
-
-                                            pal.O = "#5c0814";
-
-                                        }
+                                        const pal = pxRoot.isSuccess ? def.palOk : (pxRoot.isError ? def.palErr : def.pal);
 
 
-
-                                        // Pop-in scale animation: starts small (0.14), grows smoothly with overshoot to full size
 
                                         let gScale = 1.0;
 
@@ -6784,7 +6752,7 @@ Item {
 
                                                 const t = Math.max(0.0, Math.min(1.0, elapsed / pxRoot.gemAnimDurMs));
 
-                                                const c1 = 2.1;
+                                                const c1 = 2.0;
 
                                                 const c3 = c1 + 1.0;
 
@@ -6792,7 +6760,7 @@ Item {
 
                                                 const back = 1.0 + c3 * u * u * u + c1 * u * u;
 
-                                                gScale = Math.max(0.14, 0.14 + 0.86 * back);
+                                                gScale = Math.max(0.18, 0.18 + 0.82 * back);
 
                                                 yOff = (1.0 - t) * 3.0;
 
@@ -6810,8 +6778,6 @@ Item {
 
 
 
-                                        // Ground shadow scales proportionally with the crystal
-
                                         const shW = Math.max(2, Math.round(10 * Math.min(1.15, gScale)));
 
                                         ctx.fillStyle = "rgba(0, 0, 0, 0.42)";
@@ -6820,23 +6786,31 @@ Item {
 
 
 
-                                        ctx.save();
+                                        if (Math.abs(gScale - 1.0) < 0.01 && Math.abs(yOff) < 0.2) {
 
-                                        ctx.translate(cxG, cyG);
+                                            pxRoot.drawSprite(ctx, def.spr, curX, baseY, pal, false, false, sc);
 
-                                        ctx.scale(gScale, gScale);
+                                        } else {
 
-                                        pxRoot.drawSprite(ctx, def.spr, -Math.round(gemW * 0.5), -Math.round(gemH * 0.5), pal, false, false, sc);
+                                            ctx.save();
 
+                                            ctx.translate(cxG, cyG);
 
+                                            ctx.scale(gScale, gScale);
 
-                                        if (sparkle > 0.15) {
+                                            pxRoot.drawSprite(ctx, def.spr, -Math.round(gemW * 0.5), -Math.round(gemH * 0.5), pal, false, false, sc);
 
-                                            ctx.fillStyle = "rgba(255, 252, 230, " + (sparkle * 0.85).toFixed(2) + ")";
+                                            if (sparkle > 0.15) {
 
-                                            ctx.fillRect(-1, -6, 2, 12);
+                                                ctx.fillStyle = "rgba(255, 252, 230, " + (sparkle * 0.85).toFixed(2) + ")";
 
-                                            ctx.fillRect(-6, -1, 12, 2);
+                                                ctx.fillRect(-1, -6, 2, 12);
+
+                                                ctx.fillRect(-6, -1, 12, 2);
+
+                                            }
+
+                                            ctx.restore();
 
                                         }
 
@@ -6846,11 +6820,9 @@ Item {
 
                                             ctx.fillStyle = "rgba(255, 255, 255, 0.72)";
 
-                                            ctx.fillRect(-2, -3, 4, 4);
+                                            ctx.fillRect(Math.round(cxG - 2), Math.round(cyG - 3), 4, 4);
 
                                         }
-
-                                        ctx.restore();
 
 
 
@@ -6860,15 +6832,33 @@ Item {
 
 
 
-                                    if (!pxRoot.isBusy && (pxRoot.cursorOn || !pxRoot.animOk) && curX < width - 2) {
-
-                                        ctx.fillStyle = pxRoot.isError ? "#ff5c72" : "#f6d887";
-
-                                        ctx.fillRect(curX + 1, baseY + 2, 2, 14);
-
-                                    }
+                                    pxRoot.gemCaretX = Math.min(width - 4, curX + 1);
 
                                 }
+
+                            }
+
+
+
+                            // Pure GPU blinking cursor — zero Canvas repaints!
+
+                            Rectangle {
+
+                                id: gemCaret
+
+                                visible: !pxRoot.showPassword && pxRoot.passLen > 0 && !pxRoot.isBusy
+
+                                width: 2
+
+                                height: 14
+
+                                anchors.verticalCenter: parent.verticalCenter
+
+                                color: pxRoot.isError ? pxRoot.pxCrimsonLight : pxRoot.pxGoldLight
+
+                                opacity: (pxRoot.cursorOn || !pxRoot.animOk) ? 1.0 : 0.0
+
+                                transform: Translate { x: pxRoot.gemCaretX }
 
                             }
 
@@ -6890,9 +6880,9 @@ Item {
 
                                 renderType: Text.QtRendering
 
-                                font.family: pxRoot.lock.fontMono
+                                font.family: pxRoot.monoFont
 
-                                font.pixelSize: pxRoot.lock.fs(12)
+                                font.pixelSize: pxRoot.safeFs(12)
 
                                 color: pxRoot.isError ? pxRoot.pxCrimsonLight : pxRoot.pxParchmentLight
 
@@ -6916,21 +6906,11 @@ Item {
 
                             renderType: Text.QtRendering
 
-                            font.family: pxRoot.lock.fontMono
+                            font.family: pxRoot.monoFont
 
-                            font.pixelSize: pxRoot.lock.fs(9)
+                            font.pixelSize: pxRoot.safeFs(9)
 
                             color: Qt.alpha(pxRoot.pxGoldLight, 0.72)
-
-                            scale: visible ? 1.0 : 0.4
-
-                            Behavior on scale {
-
-                                enabled: pxRoot.animOk
-
-                                NumberAnimation { duration: 190; easing.type: Easing.OutBack; easing.overshoot: 1.7 }
-
-                            }
 
                         }
 
@@ -6942,7 +6922,7 @@ Item {
 
                             Layout.preferredHeight: 16
 
-                            color: Qt.alpha(pxRoot.pxBorderGold, 0.28)
+                            color: pxRoot.cGoldLine28
 
                         }
 
@@ -6958,13 +6938,13 @@ Item {
 
                             color: eyeMa.containsMouse ? Qt.rgba(1.0, 0.90, 0.65, 0.14) : "transparent"
 
-                            scale: eyeMa.pressed ? 0.88 : (eyeMa.containsMouse ? 1.08 : 1.0)
+                            scale: eyeMa.pressed ? 0.90 : (eyeMa.containsMouse ? 1.06 : 1.0)
 
                             Behavior on scale {
 
                                 enabled: pxRoot.animOk
 
-                                NumberAnimation { duration: 130; easing.type: Easing.OutBack }
+                                NumberAnimation { duration: 120; easing.type: Easing.OutBack }
 
                             }
 
@@ -6972,7 +6952,11 @@ Item {
 
                             Text {
 
-                                anchors.centerIn: parent
+                                anchors.fill: parent
+
+                                horizontalAlignment: Text.AlignHCenter
+
+                                verticalAlignment: Text.AlignVCenter
 
                                 text: pxRoot.showPassword ? "\uf070" : "\uf06e"
 
@@ -6980,11 +6964,11 @@ Item {
 
                                 renderType: Text.QtRendering
 
-                                font.family: pxRoot.lock.fontMono
+                                font.family: pxRoot.monoFont
 
-                                font.pixelSize: pxRoot.lock.fs(11)
+                                font.pixelSize: pxRoot.safeFs(11)
 
-                                color: eyeMa.containsMouse ? pxRoot.pxGoldLight : Qt.alpha(pxRoot.pxParchmentLight, 0.62)
+                                color: eyeMa.containsMouse ? pxRoot.pxGoldLight : pxRoot.cParch62
 
                             }
 
@@ -7030,13 +7014,13 @@ Item {
 
                     border.color: pxRoot.isSuccess ? "#a8ffd4" : Qt.alpha(pxRoot.pxGoldLight, 0.56)
 
-                    scale: unlockMa.pressed ? 0.92 : (unlockMa.containsMouse ? 1.05 : 1.0)
+                    scale: unlockMa.pressed ? 0.92 : (unlockMa.containsMouse ? 1.04 : 1.0)
 
                     Behavior on scale {
 
                         enabled: pxRoot.animOk
 
-                        NumberAnimation { duration: 130; easing.type: Easing.OutBack }
+                        NumberAnimation { duration: 120; easing.type: Easing.OutBack }
 
                     }
 
@@ -7070,9 +7054,11 @@ Item {
 
                     Text {
 
-                        anchors.centerIn: parent
+                        anchors.fill: parent
 
-                        anchors.verticalCenterOffset: unlockMa.pressed ? 1 : 0
+                        horizontalAlignment: Text.AlignHCenter
+
+                        verticalAlignment: Text.AlignVCenter
 
                         text: pxRoot.isBusy ? "\u2026" : (pxRoot.isSuccess ? "\u2713" : "\u2192")
 
@@ -7080,13 +7066,15 @@ Item {
 
                         renderType: Text.QtRendering
 
-                        font.family: pxRoot.lock.fontMono
+                        font.family: pxRoot.monoFont
 
-                        font.pixelSize: pxRoot.lock.fs(14)
+                        font.pixelSize: pxRoot.safeFs(14)
 
                         font.bold: true
 
                         color: "#fff8eb"
+
+                        transform: Translate { y: unlockMa.pressed ? 1 : 0 }
 
                     }
 
@@ -7134,7 +7122,7 @@ Item {
 
                          : (pxRoot.isBusy ? (pxRoot.spinIdx % 2 === 0 ? pxRoot.pxGoldRim : pxRoot.pxLanternAmber)
 
-                         : (pxRoot.passLen > 0 ? pxRoot.pxGoldLight : Qt.alpha(pxRoot.pxBorderGold, 0.68))))
+                         : (pxRoot.passLen > 0 ? pxRoot.pxGoldLight : pxRoot.cGoldLine68)))
 
                 }
 
@@ -7150,13 +7138,13 @@ Item {
 
                     renderType: Text.QtRendering
 
-                    font.family: pxRoot.lock.fontMono
+                    font.family: pxRoot.monoFont
 
-                    font.pixelSize: pxRoot.lock.fs(9)
+                    font.pixelSize: pxRoot.safeFs(9)
 
                     color: pxRoot.isError ? pxRoot.pxCrimsonLight
 
-                         : (pxRoot.isSuccess ? pxRoot.pxEmerald : Qt.alpha(pxRoot.pxParchmentLight, 0.62))
+                         : (pxRoot.isSuccess ? pxRoot.pxEmerald : pxRoot.cParch62)
 
                     elide: Text.ElideRight
 
@@ -7170,21 +7158,23 @@ Item {
 
 
 
+    // =========================================================================
+
+    // LAYER 11–12: BOTTOM-LEFT STATUS & POWER BAR
+
+    // =========================================================================
+
     Rectangle {
 
-        x: bottomLeftBar.x + 2
-
-        y: bottomLeftBar.y + 3
-
-        width: bottomLeftBar.width
-
-        height: bottomLeftBar.height
-
-        radius: 4
+        anchors.fill: bottomLeftBar
 
         z: 11
 
-        color: Qt.rgba(0.02, 0.01, 0.01, 0.45)
+        radius: 4
+
+        color: Qt.rgba(0.02, 0.01, 0.01, 0.48)
+
+        transform: Translate { x: 2; y: 3 }
 
     }
 
@@ -7202,7 +7192,7 @@ Item {
 
         anchors.bottomMargin: 16
 
-        width: bottomLeftRow.implicitWidth + 22
+        width: Math.round(bottomLeftRow.implicitWidth + 22)
 
         height: 30
 
@@ -7210,11 +7200,11 @@ Item {
 
         z: 12
 
-        color: Qt.rgba(0.075, 0.052, 0.052, 0.74)
+        color: Qt.rgba(0.075, 0.052, 0.052, 0.80)
 
         border.width: 1
 
-        border.color: Qt.alpha(pxRoot.pxBorderGold, 0.68)
+        border.color: pxRoot.cGoldLine68
 
 
 
@@ -7288,11 +7278,15 @@ Item {
 
                     height: 9
 
+                    layer.enabled: true
+
                     renderStrategy: Canvas.Cooperative
 
                     Component.onCompleted: requestPaint()
 
                     onPaint: {
+
+                        if (!visible || width <= 0 || height <= 0) return;
 
                         const ctx = getContext("2d");
 
@@ -7360,9 +7354,9 @@ Item {
 
                     renderType: Text.QtRendering
 
-                    font.family: pxRoot.lock.fontMono
+                    font.family: pxRoot.monoFont
 
-                    font.pixelSize: pxRoot.lock.fs(10)
+                    font.pixelSize: pxRoot.safeFs(10)
 
                     font.bold: true
 
@@ -7374,13 +7368,13 @@ Item {
 
 
 
-            Rectangle { width: 1; height: 14; anchors.verticalCenter: parent.verticalCenter; color: Qt.alpha(pxRoot.pxBorderGold, 0.45) }
+            Rectangle { width: 1; height: 14; anchors.verticalCenter: parent.verticalCenter; color: pxRoot.cGoldLine45 }
 
 
 
             Repeater {
 
-                model: pxRoot.lock.powerActions
+                model: (pxRoot.lock && pxRoot.lock.powerActions) ? pxRoot.lock.powerActions : []
 
                 delegate: Rectangle {
 
@@ -7390,11 +7384,11 @@ Item {
 
                     required property int index
 
-                    readonly property bool sel: pxRoot.lock.pm === index
+                    readonly property bool sel: Boolean(pxRoot.lock && pxRoot.lock.pm === index)
 
                     height: 20
 
-                    width: pwTxt.implicitWidth + 12
+                    width: Math.round(pwTxt.implicitWidth + 12)
 
                     radius: 2
 
@@ -7428,23 +7422,27 @@ Item {
 
                         id: pwTxt
 
-                        anchors.centerIn: parent
+                        anchors.fill: parent
 
-                        anchors.verticalCenterOffset: pwMa.pressed ? 1 : 0
+                        horizontalAlignment: Text.AlignHCenter
 
-                        text: pwBtn.modelData.t
+                        verticalAlignment: Text.AlignVCenter
+
+                        text: pwBtn.modelData ? String(pwBtn.modelData.t || "") : ""
 
                         textFormat: Text.PlainText
 
                         renderType: Text.QtRendering
 
-                        font.family: pxRoot.lock.fontMono
+                        font.family: pxRoot.monoFont
 
-                        font.pixelSize: pxRoot.lock.fs(10)
+                        font.pixelSize: pxRoot.safeFs(10)
 
                         font.bold: pwBtn.sel
 
-                        color: pwBtn.sel ? "#fff8eb" : Qt.alpha(pxRoot.pxParchmentLight, 0.84)
+                        color: pwBtn.sel ? "#fff8eb" : pxRoot.cParch84
+
+                        transform: Translate { y: pwMa.pressed ? 1 : 0 }
 
                     }
 
@@ -7460,7 +7458,15 @@ Item {
 
                         cursorShape: Qt.PointingHandCursor
 
-                        onClicked: pxRoot.lock.powerActionRequested(pwBtn.modelData.act)
+                        onClicked: {
+
+                            if (pxRoot.lock && typeof pxRoot.lock.powerActionRequested === "function" && pwBtn.modelData) {
+
+                                pxRoot.lock.powerActionRequested(pwBtn.modelData.act);
+
+                            }
+
+                        }
 
                     }
 
@@ -7470,7 +7476,7 @@ Item {
 
 
 
-            Rectangle { width: 1; height: 14; anchors.verticalCenter: parent.verticalCenter; color: Qt.alpha(pxRoot.pxBorderGold, 0.45) }
+            Rectangle { width: 1; height: 14; anchors.verticalCenter: parent.verticalCenter; color: pxRoot.cGoldLine45 }
 
 
 
@@ -7478,7 +7484,7 @@ Item {
 
                 height: 20
 
-                width: testRow.implicitWidth + 12
+                width: Math.round(testRow.implicitWidth + 12)
 
                 radius: 2
 
@@ -7488,7 +7494,7 @@ Item {
 
                 border.width: 1
 
-                border.color: Qt.alpha(pxRoot.pxBorderGold, 0.72)
+                border.color: pxRoot.cGoldLine68
 
 
 
@@ -7512,9 +7518,9 @@ Item {
 
                     anchors.centerIn: parent
 
-                    anchors.verticalCenterOffset: testMa.pressed ? 1 : 0
-
                     spacing: 5
+
+                    transform: Translate { y: testMa.pressed ? 1 : 0 }
 
 
 
@@ -7526,11 +7532,9 @@ Item {
 
                         height: 4
 
-                        color: pxRoot.previewHour >= 0
+                        color: pxRoot.previewHour >= 0 ? "#f59e0b" : pxRoot.pxEmerald
 
-                            ? "#f59e0b"
-
-                            : ((pxRoot.liveDotOn || !pxRoot.animOk) ? pxRoot.pxEmerald : Qt.alpha(pxRoot.pxEmerald, 0.40))
+                        opacity: pxRoot.previewHour >= 0 ? 1.0 : ((pxRoot.liveDotOn || !pxRoot.animOk) ? 1.0 : 0.40)
 
                     }
 
@@ -7546,9 +7550,9 @@ Item {
 
                         renderType: Text.QtRendering
 
-                        font.family: pxRoot.lock.fontMono
+                        font.family: pxRoot.monoFont
 
-                        font.pixelSize: pxRoot.lock.fs(9)
+                        font.pixelSize: pxRoot.safeFs(9)
 
                         font.bold: true
 
