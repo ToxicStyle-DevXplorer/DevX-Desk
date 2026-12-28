@@ -76,6 +76,8 @@
     }
   ],
   "overrides": {
-    "Bar": "overrides/Bar/Bar.qml"
+    "Bar": "overrides/Bar/Bar.qml",
+    "ControlCenter": "overrides/ControlCenter/ControlCenter.qml",
+    "Network": "overrides/Network/NetworkOverlay.qml"
   }
 }

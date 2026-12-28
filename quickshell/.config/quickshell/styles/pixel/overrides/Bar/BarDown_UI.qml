@@ -10,8 +10,18 @@ Item {
     readonly property bool osdMode: SystemState.osdVisible
     readonly property bool layoutOsd: osdMode && SystemState.osdType === "layout"
     readonly property bool isOverheated: SystemState.cpuTemp >= 85
-    readonly property bool isLowBattery: SystemState.hasBattery && SystemState.batteryPercent <= 15 && SystemState.batteryStatus !== "Charging"
-    readonly property int notifCount: NotifService.history.count
+    readonly property string batStatusLower: String(SystemState.batteryStatus || "").toLowerCase()
+    readonly property bool isLowBattery: SystemState.hasBattery
+                                         && SystemState.batteryPercent <= 15
+                                         && batStatusLower !== "charging"
+                                         && batStatusLower !== "full"
+    readonly property bool hasNotifService: typeof NotifService !== "undefined"
+    readonly property int notifCount: (hasNotifService
+                                       && NotifService.history
+                                       && typeof NotifService.history.count === "number")
+        ? NotifService.history.count
+        : 0
+    readonly property bool dndActive: hasNotifService && NotifService.dndEnabled === true
     readonly property bool containsPointer: plaqueHover.hovered
     readonly property bool isVisibleOnScreen: barWindow.shown || osdMode
 
@@ -20,6 +30,22 @@ Item {
     function triggerClipNotice(label: string): void {
         clipMiniStatus = label || "COPY";
         clipStatusTimer.restart();
+    }
+
+    function toggleCc(): void {
+        if (typeof SystemState.toggleControlCenter === "function") {
+            SystemState.toggleControlCenter();
+        } else {
+            SystemState.controlCenterOpen = !SystemState.controlCenterOpen;
+        }
+    }
+
+    function openCcNotifs(): void {
+        if (typeof SystemState.openControlCenterTab === "function") {
+            SystemState.openControlCenterTab("notifs");
+        } else {
+            toggleCc();
+        }
     }
 
     Component.onDestruction: {
@@ -437,6 +463,7 @@ Item {
     SequentialAnimation on opacity {
         running: bottomIsland.isVisibleOnScreen && (bottomIsland.isOverheated || bottomIsland.isLowBattery) && !bottomIsland.ui.perfMode
         loops: Animation.Infinite
+        onRunningChanged: if (!running) bottomIsland.opacity = 1.0
         NumberAnimation { to: 0.78; duration: 520; easing.type: Easing.InOutQuad }
         NumberAnimation { to: 1.00; duration: 520; easing.type: Easing.InOutQuad }
     }
@@ -473,7 +500,7 @@ Item {
                         SystemState.showOsd("brightness");
                         return;
                     }
-                    SystemState.setBrightnessPercent(curB + step);
+                    SystemState.setBrightnessPercent(Math.max(0, Math.min(100, curB + step)));
                     SystemState.showOsd("brightness");
                 } else {
                     const curV = SystemState.volume;
@@ -481,7 +508,7 @@ Item {
                         SystemState.showOsd("volume");
                         return;
                     }
-                    SystemState.setVolumePercent(curV + step);
+                    SystemState.setVolumePercent(Math.max(0, Math.min(100, curV + step)));
                     SystemState.showOsd("volume");
                 }
             }
@@ -496,11 +523,18 @@ Item {
             pressAndHoldInterval: 500
 
             property bool held: false
+
+            onPressed: held = false
+            onCanceled: held = false
+
             onPressAndHold: function(mouse) {
-                if (mouse.modifiers !== Qt.NoModifier) return;
+                if (mouse.button !== Qt.LeftButton || mouse.modifiers !== Qt.NoModifier) return;
                 held = true;
-                NotifService.toggleDnd();
+                if (bottomIsland.hasNotifService && typeof NotifService.toggleDnd === "function") {
+                    NotifService.toggleDnd();
+                }
             }
+
             onClicked: function(mouse) {
                 if (held) { held = false; return; }
                 const ctrl = (mouse.modifiers & Qt.ControlModifier) !== 0;
@@ -512,11 +546,11 @@ Item {
                 if (shift && !ctrl && mouse.button === Qt.MiddleButton) { bottomIsland.barWindow.copyAccentHex(); return; }
                 if (shift && !ctrl && mouse.button === Qt.RightButton) { bottomIsland.barWindow.appendClipInbox(); return; }
 
-                if (mouse.button === Qt.LeftButton) SystemState.toggleControlCenter();
+                // ЛКМ — вызов/скрытие Control Center, ПКМ — Dashboard, СКМ — Mute
+                if (mouse.button === Qt.LeftButton) bottomIsland.toggleCc();
                 else if (mouse.button === Qt.MiddleButton) SystemState.toggleMute();
                 else if (mouse.button === Qt.RightButton) SystemState.toggleDashboard();
             }
-            onReleased: held = false
         }
 
         Row {
@@ -525,7 +559,7 @@ Item {
             spacing: 7
             z: 10
 
-            // --- ЗАПИСЬ ЭКРАНА (обёрнута в Item — 0 warnings в Row) ---
+            // --- ЗАПИСЬ ЭКРАНА ---
             Item {
                 anchors.verticalCenter: parent.verticalCenter
                 visible: SystemState.isRecording
@@ -538,6 +572,7 @@ Item {
                     spacing: 4
 
                     Rectangle {
+                        id: recDot
                         anchors.verticalCenter: parent.verticalCenter
                         width: 8
                         height: 8
@@ -549,6 +584,7 @@ Item {
                         SequentialAnimation on opacity {
                             running: SystemState.isRecording && bottomIsland.isVisibleOnScreen && !bottomIsland.ui.perfMode
                             loops: Animation.Infinite
+                            onRunningChanged: if (!running) recDot.opacity = 1.0
                             NumberAnimation { to: 0.30; duration: 520 }
                             NumberAnimation { to: 1.00; duration: 520 }
                         }
@@ -586,8 +622,9 @@ Item {
                     height: 11
                     renderStrategy: Canvas.Cooperative
                     readonly property bool darkFlag: bottomIsland.ui.isDark
-                    onDarkFlagChanged: requestPaint()
-                    Component.onCompleted: requestPaint()
+                    onDarkFlagChanged: if (visible) requestPaint()
+                    onVisibleChanged: if (visible) requestPaint()
+                    Component.onCompleted: if (visible) requestPaint()
                     onPaint: bottomIsland.drawPixelIcon(getContext("2d"), width, height, "osdKb", true)
                 }
 
@@ -718,10 +755,21 @@ Item {
                         anchors.fill: parent
                         hoverEnabled: false
                         cursorShape: Qt.PointingHandCursor
-                        acceptedButtons: Qt.LeftButton | Qt.MiddleButton
+                        acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
                         onClicked: function(mouse) {
-                            if (mouse.button === Qt.MiddleButton) NotifService.clearHistory();
-                            else SystemState.openControlCenterTab("notifs");
+                            if (mouse.button === Qt.MiddleButton) {
+                                if (bottomIsland.hasNotifService && typeof NotifService.clearHistory === "function") {
+                                    NotifService.clearHistory();
+                                }
+                            } else if (mouse.button === Qt.RightButton) {
+                                if (SystemState.controlCenterOpen) {
+                                    SystemState.controlCenterOpen = false;
+                                } else {
+                                    bottomIsland.openCcNotifs();
+                                }
+                            } else if (mouse.button === Qt.LeftButton) {
+                                bottomIsland.openCcNotifs();
+                            }
                         }
                     }
                 }
@@ -729,7 +777,7 @@ Item {
                 // 2. Перечёркнутый колокольчик DND
                 Canvas {
                     anchors.verticalCenter: parent.verticalCenter
-                    visible: NotifService.dndEnabled
+                    visible: bottomIsland.dndActive
                     width: 15
                     height: 15
                     renderStrategy: Canvas.Cooperative
@@ -764,6 +812,7 @@ Item {
                     readonly property bool darkFlag: bottomIsland.ui.isDark
                     onWifiOnChanged: if (visible) requestPaint()
                     onDarkFlagChanged: if (visible) requestPaint()
+                    onVisibleChanged: if (visible) requestPaint()
                     Component.onCompleted: if (visible) requestPaint()
                     onPaint: bottomIsland.drawPixelIcon(getContext("2d"), width, height, "wifi", wifiOn)
                 }
@@ -779,6 +828,7 @@ Item {
                     readonly property bool darkFlag: bottomIsland.ui.isDark
                     onBtOnChanged: if (visible) requestPaint()
                     onDarkFlagChanged: if (visible) requestPaint()
+                    onVisibleChanged: if (visible) requestPaint()
                     Component.onCompleted: if (visible) requestPaint()
                     onPaint: bottomIsland.drawPixelIcon(getContext("2d"), width, height, "bt", btOn)
                 }
@@ -794,6 +844,7 @@ Item {
                     readonly property bool darkFlag: bottomIsland.ui.isDark
                     onPKindChanged: if (visible) requestPaint()
                     onDarkFlagChanged: if (visible) requestPaint()
+                    onVisibleChanged: if (visible) requestPaint()
                     Component.onCompleted: if (visible) requestPaint()
                     onPaint: bottomIsland.drawPixelIcon(getContext("2d"), width, height, pKind, true)
                 }
@@ -920,8 +971,10 @@ Item {
                     height: 13
 
                     property int chargePhase: 0
-                    readonly property bool isCharging: SystemState.batteryStatus === "Charging"
-                    readonly property bool isLow: SystemState.batteryPercent <= 20 && !isCharging
+                    readonly property bool isCharging: bottomIsland.batStatusLower === "charging"
+                    readonly property bool isLow: SystemState.batteryPercent <= 20
+                                                  && !isCharging
+                                                  && bottomIsland.batStatusLower !== "full"
                     readonly property int effPct: isCharging
                         ? Math.min(100, Math.max(18, SystemState.batteryPercent + chargePhase * 8))
                         : Math.max(0, Math.min(100, SystemState.batteryPercent))

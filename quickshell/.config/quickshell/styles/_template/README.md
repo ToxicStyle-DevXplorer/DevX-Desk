@@ -54,9 +54,48 @@ styles/<your_id>/
 - Контракт QML-компонента аддона (опциональный): `property string addonId`, `property bool open`, `function toggle()`, `function open()`, `function close()`, `function handleAction(actionName, payload)`.
 - Никогда не объявляй `IpcHandler` внутри `overrides/` или `addons/`!
 
-## 4. Хоткеи и IPC `style`
+## 4. Хоткеи и вызов компонентов (`overrides/` и `addons/`)
 
-Повесить любой аддон на хоткей в `hypr/.config/hypr/hyprland.lua`:
+### А. Переопределённые слоты (`overrides/`) — работают на **существующих** хоткеях автоматически
+
+Если ты создал свою версию встроенного компонента (например, `Network` или `ControlCenter`), **новые бинды в Hyprland добавлять не нужно** — все глобальные хоткеи `hypr/.config/hypr/hyprland.lua` и внешние `IpcHandler` в `shell.qml` автоматически открывают именно твой компонент, пока активен твой Style Pack:
+
+1. **Зарегистрируй точку входа в `style.json`** (обязательно, если компонент лежит в подпапке `overrides/<Slot>/<File>.qml`, а не плоским файлом `overrides/<Slot>.qml`):
+   ```json
+   "overrides": {
+     "Bar": "overrides/Bar/Bar.qml",
+     "ControlCenter": "overrides/ControlCenter/ControlCenter.qml",
+     "Network": "overrides/Network/NetworkOverlay.qml",
+     "FileManager": "overrides/FileManager/FileManager.qml",
+     "Wallpaper": "overrides/Wallpaper/WallpaperPicker.qml",
+     "Overview": "overrides/Overview/WorkspaceOverview.qml"
+   }
+   ```
+   > В режиме `"isolation": "strict"` любой слот, указанный в `"overrides"`, автоматически считается включённым (`isSlotEnabled === true`).
+
+2. **Соблюдай минимальный контракт открытия слота**, чтобы глобальные хоткеи и IPC могли им управлять:
+
+| Слот | Глобальный хоткей | IPC-команда | Контракт в твоём QML |
+|---|---|---|---|
+| `ControlCenter` | `Super + A` | `quickshell ipc call devx toggleCc` | `visible: SystemState.controlCenterOpen` |
+| `Network` | `Super + Shift + X` / `Super + B` | `network toggle` / `blueteeth toggle` | `property bool overlayVisible`, `function toggleTab(idx)`, `function openTab(idx)`, `function close()` |
+| `FileManager` | `Super + E` | `quickshell ipc call filemanager toggle` | `property bool open`, `function toggle()`, `function openFm()`, `function close()` |
+| `Overview` | `Super + W` | `quickshell ipc call devx toggleOverview` | `visible: SystemState.overviewOpen` |
+| `Wallpaper` | `Super + Shift + W` | `quickshell ipc call devx toggleWall` | `visible: SystemState.wallpaperPickerOpen` |
+| `Dashboard` | `Ctrl + Shift + \`` | `quickshell ipc call devx toggleDash` | `visible: SystemState.dashboardOpen` |
+| `Power` | `Super + M` | `quickshell ipc call devx togglePower` | `visible: SystemState.powerMenuOpen` |
+| `AudioMixer` | `Super + Shift + A` | `quickshell ipc call audiomixer toggle` | `property bool overlayVisible`, `function toggle()`, `function close()` |
+| `ActivityPulse` | `Super + ...` | `quickshell ipc call activitypulse toggle` | `property bool overlayVisible`, `function toggle()`, `function close()` |
+| `StudentCompanion` | — | `quickshell ipc call student toggle` | `visible: StudentService.visible` |
+
+3. Нажми **`↻ Rescan styles`** в **Settings → Appearance** (или выполни `quickshell ipc call style rescan`).
+   > **Важно про импорты синглтонов и подпапки:**
+   > - Внутри `overrides/<Slot>/<File>.qml` импортируй `import "../../../../theme"` и `import "../../../../services"` (для плоского `overrides/<Slot>.qml` — `import "../../../theme"` и `import "../../../services"`). `StyleSlot_UX` загружает оверрайд в той же URL-схеме, что и `shell.qml`, поэтому `SystemState`, `Theme`, `NotifService` и `StudentService` общие с ядром — и `Super + A` (`devx toggleCc`) открывает именно твой `ControlCenter`.
+   > - Если в подпапке `overrides/<Slot>/` несколько вспомогательных `.qml`-файлов (например, `Bar.qml` + `BarUp_UI.qml` + `BarCenter_UI.qml` + `BarDown_UI.qml`), положи рядом файл `qmldir` со списком типов (`BarUp_UI 1.0 BarUp_UI.qml` и т.д.).
+
+### Б. Новые компоненты (`addons/`) — через IPC `style`
+
+Повесить любой кастомный аддон на хоткей в `hypr/.config/hypr/hyprland.lua`:
 ```lua
 hl.bind(mainMod .. " + Alt + P", hl.dsp.exec_cmd("quickshell ipc call style toggle my-hud"))
 ```

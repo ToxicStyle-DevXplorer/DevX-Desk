@@ -36,7 +36,16 @@ Loader {
         const ovs = Theme.activeStyleOverrides;
         if (slotName === "" || !ovs || typeof ovs !== "object") return "";
         const u = ovs[slotName];
-        return (typeof u === "string" && u.startsWith("file://")) ? u : "";
+        if (typeof u !== "string" || !u.startsWith("file://")) return "";
+        // Резолвим через ту же URL-схему, что и shell.qml (Qt.resolvedUrl),
+        // чтобы import "../../../../services" и "../../../../theme" в overrides/
+        // попадали в единые синглтоны SystemState/Theme без дублирования!
+        const marker = "/styles/";
+        const idx = u.indexOf(marker);
+        if (idx >= 0) {
+            return String(Qt.resolvedUrl("../../styles/" + u.slice(idx + marker.length)));
+        }
+        return u;
     }
     readonly property bool usingOverride: overrideUrl !== "" && !_overrideFailed
 

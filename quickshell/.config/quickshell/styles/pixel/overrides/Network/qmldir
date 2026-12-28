@@ -1,0 +1,8 @@
+NetworkOverlay 1.0 NetworkOverlay.qml
+NetworkQrCanvas_UI 1.0 NetworkQrCanvas_UI.qml
+BluetoothTab_UX 1.0 BluetoothTab_UX.qml
+VpnHubTab_UI 1.0 VpnHubTab_UI.qml
+WindmillFrame_UI 1.0 WindmillFrame_UI.qml
+WindmillBanner_UI 1.0 WindmillBanner_UI.qml
+WindmillTelemetry_UI 1.0 WindmillTelemetry_UI.qml
+WindmillWifiPanel_UI 1.0 WindmillWifiPanel_UI.qml

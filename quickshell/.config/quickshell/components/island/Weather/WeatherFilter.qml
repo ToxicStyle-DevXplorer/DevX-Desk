@@ -510,16 +510,16 @@ Item {
         }
 
         if (prov === "wttr.in") {
-            fetchWttrBundle(function(err, data) {
+            root.fetchWttrBundle(function(err, data) {
                 if (!err && data) finish(null, data);
-                else fetchOpenMeteoBundle("", finish);
+                else root.fetchOpenMeteoBundle("", finish);
             });
         } else if (prov === "ECMWF-HiRes") {
             fetchOpenMeteoBundle("&models=ecmwf_ifs025", finish);
         } else {
             fetchOpenMeteoBundle("", function(err, data) {
                 if (!err && data) finish(null, data);
-                else fetchWttrBundle(finish);
+                else root.fetchWttrBundle(finish);
             });
         }
     }
