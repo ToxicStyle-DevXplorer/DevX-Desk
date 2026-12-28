@@ -6,7 +6,7 @@ Item {
     id: centerArch
     required property var barWindow
     readonly property var ui: barWindow.ui
-    readonly property bool containsPointer: archHover.hovered
+    readonly property bool containsPointer: archHover.hovered || weatherPopup.open
 
     property date nowTime: new Date()
     readonly property int curHour: nowTime.getHours()
@@ -389,9 +389,8 @@ Item {
             f(132, 8, 4, 1, u.pxGoldRim);
             f(133, 8, 1, 1, "#fffbe0");
 
-            // 7. Компактные ступенчатые каменные колонны-консоли (y=41..64 — на 16px короче)
+            // 7. Компактные ступенчатые каменные колонны-консоли (y=41..64)
             function drawPillar(px0, isLeftSide) {
-                // Капитель (y=41..45)
                 f(px0, 41, 24, 5, u.pxStone);
                 f(px0, 41, 24, 1, u.pxOutline);
                 f(px0, 45, 24, 1, u.pxOutline);
@@ -400,7 +399,6 @@ Item {
                 f(px0 + 1, 42, 22, 1, u.pxStoneLight);
                 f(px0 + 1, 44, 22, 1, u.pxStoneDark);
 
-                // Компактное тело с заклёпками и золотой полосой (y=46..54)
                 f(px0 + 2, 46, 20, 9, u.pxStone);
                 f(px0 + 2, 46, 1, 9, u.pxOutline);
                 f(px0 + 21, 46, 1, 9, u.pxOutline);
@@ -408,7 +406,6 @@ Item {
                 f(px0 + 19, 46, 2, 8, u.pxStoneDark);
                 f(px0 + 2, 54, 20, 1, u.pxOutline);
 
-                // 2 латунные заклёпки
                 f(px0 + 6, 48, 3, 3, u.pxGoldShadow);
                 f(px0 + 6, 48, 2, 2, u.pxBorderGold);
                 f(px0 + 6, 48, 1, 1, u.pxGoldRim);
@@ -416,11 +413,9 @@ Item {
                 f(px0 + 15, 48, 2, 2, u.pxBorderGold);
                 f(px0 + 15, 48, 1, 1, u.pxGoldRim);
 
-                // Нижняя золотая полоска
                 f(px0 + 3, 52, 18, 1, u.pxBorderGold);
                 f(px0 + 3, 53, 18, 1, u.pxGoldShadow);
 
-                // Ярус 1 (y=55..59)
                 f(px0 + 5, 55, 14, 5, u.pxStoneMid);
                 f(px0 + 5, 55, 1, 5, u.pxOutline);
                 f(px0 + 18, 55, 1, 5, u.pxOutline);
@@ -428,7 +423,6 @@ Item {
                 f(px0 + 16, 55, 2, 4, u.pxStoneDark);
                 f(px0 + 5, 59, 14, 1, u.pxOutline);
 
-                // Короткий конический наконечник (y=60..64)
                 f(px0 + 8, 60, 8, 2, u.pxStoneDark);
                 f(px0 + 7, 60, 1, 2, u.pxOutline);
                 f(px0 + 16, 60, 1, 2, u.pxOutline);
@@ -437,7 +431,6 @@ Item {
                 f(px0 + 14, 62, 1, 2, u.pxOutline);
                 f(px0 + 11, 64, 2, 1, u.pxOutline);
 
-                // Тёплый рефлекс от фонаря
                 const rimX = isLeftSide ? (px0 + 3) : (px0 + 20);
                 ctx.fillStyle = u.pxLanternGlow;
                 ctx.globalAlpha = 0.55;
@@ -492,7 +485,6 @@ Item {
             u.drawMossTuft(ctx, 182, 1, false);
             u.drawMossTuft(ctx, 212, 1, true);
 
-            // Левое плечо и верхний левый гребень
             u.drawAutumnLeaf(ctx, 18, 1, "red", true, false);
             u.drawAutumnLeaf(ctx, 28, 0, "orange", false, false);
             u.drawAutumnLeaf(ctx, 39, 1, "gold", true, false);
@@ -504,7 +496,6 @@ Item {
             u.drawBerryDrop(ctx, 43, 8, false);
             u.drawBerryDrop(ctx, 69, 9, true);
 
-            // Правое плечо и верхний правый гребень
             u.drawAutumnLeaf(ctx, 238, 1, "red", false, false);
             u.drawAutumnLeaf(ctx, 228, 0, "orange", true, false);
             u.drawAutumnLeaf(ctx, 217, 1, "gold", false, false);
@@ -552,7 +543,6 @@ Item {
             u.drawSmallLeaf(ctx, 170, 42, "orange", true, true);
             drawDew(175, 49);
 
-            // Короткий побег на левой колонне
             const pVine = [[60, 44], [61, 47], [60, 50], [61, 53]];
             for (let i = 0; i < pVine.length; i++) {
                 f(pVine[i][0], pVine[i][1], 1, 3, u.pxMoss);
@@ -562,7 +552,7 @@ Item {
         }
     }
 
-    // Мягкий золотой блик под часами при наведении
+    // Мягкий золотой блик под часами при наведении или открытой погоде
     Rectangle {
         visible: !centerArch.ui.perfMode && centerArch.containsPointer
         anchors.horizontalCenter: parent.horizontalCenter
@@ -591,7 +581,7 @@ Item {
             onDayFlagChanged: requestPaint()
             onDarkFlagChanged: requestPaint()
             Component.onCompleted: requestPaint()
-            onPaint: centerArch.drawTimeEmblem(getContext("2d"), width, height, dayFlag)
+            onPaint: centerArch.drawTimeEmblem(getContext("2d"), width, height, timeEmblem.dayFlag)
         }
 
         Text {
@@ -606,6 +596,7 @@ Item {
         }
     }
 
+    // ЛКМ — выезжающая карточка погоды, ПКМ — ControlCenter (Shift+ПКМ — Dashboard), СКМ — обои
     MouseArea {
         x: 24
         y: 0
@@ -615,9 +606,20 @@ Item {
         cursorShape: Qt.PointingHandCursor
         acceptedButtons: Qt.LeftButton | Qt.RightButton | Qt.MiddleButton
         onClicked: function(mouse) {
-            if (mouse.button === Qt.RightButton) SystemState.toggleDashboard();
-            else if (mouse.button === Qt.MiddleButton) SystemState.runDevxWall();
-            else SystemState.toggleControlCenter();
+            if (mouse.button === Qt.LeftButton) {
+                weatherPopup.toggle();
+            } else if (mouse.button === Qt.RightButton) {
+                if (mouse.modifiers & Qt.ShiftModifier) SystemState.toggleDashboard();
+                else SystemState.toggleControlCenter();
+            } else if (mouse.button === Qt.MiddleButton) {
+                SystemState.runDevxWall();
+            }
         }
+    }
+
+    PixelWeatherPopup_UI {
+        id: weatherPopup
+        barWindow: centerArch.barWindow
+        anchorItem: centerArch
     }
 }
