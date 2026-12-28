@@ -35,7 +35,6 @@ Item {
     // =========================================================================
     // КАСТОМНЫЕ 1px ПИКСЕЛЬ-АРТ СПРАЙТЫ
     // =========================================================================
-    // Динамик (13x11)
     readonly property var sprSpeakerOn: [
         "......OO.....",
         ".....OMO..O..",
@@ -50,7 +49,6 @@ Item {
         "......OO....."
     ]
 
-    // Динамик без звука (14x11)
     readonly property var sprSpeakerMute: [
         "......OO......",
         ".....OMO......",
@@ -65,7 +63,6 @@ Item {
         "......OO......"
     ]
 
-    // Перечёркнутый колокольчик DND (13x13)
     readonly property var sprBellDnd: [
         ".....OOO...S.",
         "....ORMMO.S..",
@@ -82,7 +79,6 @@ Item {
         "............."
     ]
 
-    // Дуги Wi-Fi (15x11)
     readonly property var sprWifi: [
         "...IIIIIIIII...",
         ".IIISSSSSSSIII.",
@@ -97,7 +93,6 @@ Item {
         "......III......"
     ]
 
-    // Руна Bluetooth (9x13)
     readonly property var sprBluetooth: [
         "...OO....",
         "...OBO...",
@@ -114,7 +109,6 @@ Item {
         "...OO...."
     ]
 
-    // Золотая молния — Performance (11x13)
     readonly property var sprBolt: [
         "......OOOO.",
         ".....OGGLO.",
@@ -131,7 +125,6 @@ Item {
         ".OOO......."
     ]
 
-    // Лист — Power Saver (11x12)
     readonly property var sprLeaf: [
         ".......OOO.",
         ".....OOMLO.",
@@ -147,7 +140,6 @@ Item {
         "O.........."
     ]
 
-    // Латунные весы — Balanced (13x12)
     readonly property var sprScale: [
         ".....OOO.....",
         "..OOOOGGOOO..",
@@ -163,7 +155,6 @@ Item {
         "...OOOOOOO..."
     ]
 
-    // Миниатюра пейзажа в рамке — clipboard image (15x11)
     readonly property var sprPicture: [
         "OOOOOOOOOOOOOOO",
         "OLLLLLLLLLLLLGO",
@@ -178,7 +169,6 @@ Item {
         "OOOOOOOOOOOOOOO"
     ]
 
-    // Звено цепи — clipboard link (13x7)
     readonly property var sprLink: [
         ".OOOOO..OOOOO",
         "OLLLLLOOLMMMO",
@@ -189,7 +179,6 @@ Item {
         ".OOOOO..OOOOO"
     ]
 
-    // Свиток — clipboard text (11x11)
     readonly property var sprScroll: [
         ".OOOOOOOOO.",
         "OLLLLLLLLOO",
@@ -204,7 +193,6 @@ Item {
         ".OOOOOOOOO."
     ]
 
-    // Оливковое перо — gitDirty (12x12)
     readonly property var sprQuill: [
         "........OOOO",
         "......OOMMLO",
@@ -220,7 +208,6 @@ Item {
         "OO.........."
     ]
 
-    // Замок VPN (9x11)
     readonly property var sprLock: [
         "..OOOOO..",
         ".O.SSS.O.",
@@ -235,7 +222,6 @@ Item {
         "OOOOOOOOO"
     ]
 
-    // Микрофон (9x11)
     readonly property var sprMic: [
         "..OOOOO..",
         "..OLLLO..",
@@ -250,7 +236,6 @@ Item {
         "........."
     ]
 
-    // Камера (13x9)
     readonly property var sprCam: [
         "OOOOOOOO.....",
         "OLLMMMOO...OO",
@@ -263,7 +248,6 @@ Item {
         "OOOOOOOO....."
     ]
 
-    // Caps Lock (9x9)
     readonly property var sprCaps: [
         "....O....",
         "...OLO...",
@@ -276,7 +260,6 @@ Item {
         "..OOOOO.."
     ]
 
-    // Солнце для OSD яркости (13x13)
     readonly property var sprOsdSun: [
         "......O......",
         ".O....L....O.",
@@ -293,7 +276,6 @@ Item {
         "......O......"
     ]
 
-    // Клавиатура для OSD раскладки (15x9)
     readonly property var sprOsdKb: [
         "OOOOOOOOOOOOOOO",
         "OLLMMMMMMMMMMDO",
@@ -306,7 +288,7 @@ Item {
         "OOOOOOOOOOOOOOO"
     ]
 
-    // Объёмная багровая сургучная печать 22x22 (симметричная фаска + блик)
+    // Объёмная багровая сургучная печать 22x22
     function drawWaxSeal(ctx: var, cw: real, ch: real): void {
         ctx.reset();
         ctx.imageSmoothingEnabled = false;
@@ -338,7 +320,6 @@ Item {
                 ctx.fillRect(ox + x, oy + y, 1, 1);
             }
         }
-        // Точечный тёплый блик на верхнем левом борте печати
         ctx.fillStyle = "#f28f85";
         ctx.fillRect(ox + 6, oy + 3, 2, 1);
         ctx.fillRect(ox + 5, oy + 4, 1, 1);
@@ -428,7 +409,6 @@ Item {
         const oy = Math.floor((ch - sh) / 2);
         u.drawSprite(ctx, spr, ox, oy, pal, false, false, 1);
 
-        // Если Wi-Fi выключен — аккуратный алый диагональный штрих
         if (kind === "wifi" && !active) {
             for (let i = 0; i < 9; i++) {
                 ctx.fillStyle = u.pxOutline;
@@ -439,7 +419,6 @@ Item {
         }
     }
 
-    // Позиционирование полного 72px холста справа (тело таблички на y=10..54, поля для филиграни 14px)
     anchors.right: parent.right
     anchors.rightMargin: Math.max(0, barWindow.barMargin - 4)
     y: isVisibleOnScreen ? 0 : barWindow.hiddenY
@@ -455,7 +434,6 @@ Item {
         NumberAnimation { duration: bottomIsland.ui.uiDur(180); easing.type: bottomIsland.ui.uiEaseStd }
     }
 
-    // Мягкое пульсирование при перегреве или критическом заряде (GPU opacity)
     SequentialAnimation on opacity {
         running: bottomIsland.isVisibleOnScreen && (bottomIsland.isOverheated || bottomIsland.isLowBattery) && !bottomIsland.ui.perfMode
         loops: Animation.Infinite
@@ -463,7 +441,6 @@ Item {
         NumberAnimation { to: 1.00; duration: 520; easing.type: Easing.InOutQuad }
     }
 
-    // Детализированная 1px орнаментальная пергаментная табличка (вариант "right")
     Canvas {
         id: plaqueBg
         anchors.fill: parent
@@ -476,18 +453,15 @@ Item {
         onPaint: bottomIsland.ui.paintOrnatePlaque(getContext("2d"), width, height, "right")
     }
 
-    // Интерактивная зона строго по телу таблички (листья/филигрань/ягоды пропускают клики)
     Item {
         id: plaqueBodyZone
-        x: topMarginRef
+        x: bottomIsland.barWindow.plaquePadX
         y: bottomIsland.barWindow.plaqueBodyY
         width: Math.max(40, parent.width - bottomIsland.barWindow.plaquePadX * 2)
         height: bottomIsland.barWindow.plaqueBodyH
-        readonly property int topMarginRef: bottomIsland.barWindow.plaquePadX
 
         HoverHandler { id: plaqueHover }
 
-        // Скролл по правой табличке: громкость ±5%, с Shift — яркость ±5%
         WheelHandler {
             target: plaqueBodyZone
             acceptedModifiers: Qt.NoModifier | Qt.ShiftModifier
@@ -551,38 +525,45 @@ Item {
             spacing: 7
             z: 10
 
-            // --- ЗАПИСЬ ЭКРАНА ---
-            Row {
+            // --- ЗАПИСЬ ЭКРАНА (обёрнута в Item — 0 warnings в Row) ---
+            Item {
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: 4
                 visible: SystemState.isRecording
+                width: recInnerRow.implicitWidth
+                height: 20
 
-                Rectangle {
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: 8
-                    height: 8
-                    radius: 4
-                    color: bottomIsland.ui.pxRedBadge
-                    border.width: 1
-                    border.color: bottomIsland.ui.pxOutline
+                Row {
+                    id: recInnerRow
+                    anchors.centerIn: parent
+                    spacing: 4
 
-                    SequentialAnimation on opacity {
-                        running: SystemState.isRecording && bottomIsland.isVisibleOnScreen && !bottomIsland.ui.perfMode
-                        loops: Animation.Infinite
-                        NumberAnimation { to: 0.30; duration: 520 }
-                        NumberAnimation { to: 1.00; duration: 520 }
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 8
+                        height: 8
+                        radius: 4
+                        color: bottomIsland.ui.pxRedBadge
+                        border.width: 1
+                        border.color: bottomIsland.ui.pxOutline
+
+                        SequentialAnimation on opacity {
+                            running: SystemState.isRecording && bottomIsland.isVisibleOnScreen && !bottomIsland.ui.perfMode
+                            loops: Animation.Infinite
+                            NumberAnimation { to: 0.30; duration: 520 }
+                            NumberAnimation { to: 1.00; duration: 520 }
+                        }
                     }
-                }
 
-                Text {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: SystemState.formatTimeSec(SystemState.recordingSeconds)
-                    textFormat: Text.PlainText
-                    renderType: Text.QtRendering
-                    font.family: bottomIsland.ui.uiFontMono
-                    font.pixelSize: bottomIsland.ui.fs9
-                    font.bold: true
-                    color: bottomIsland.ui.pxRedBadge
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: SystemState.formatTimeSec(SystemState.recordingSeconds)
+                        textFormat: Text.PlainText
+                        renderType: Text.QtRendering
+                        font.family: bottomIsland.ui.uiFontMono
+                        font.pixelSize: bottomIsland.ui.fs9
+                        font.bold: true
+                        color: bottomIsland.ui.pxRedBadge
+                    }
                 }
 
                 MouseArea {
@@ -629,6 +610,7 @@ Item {
                 visible: bottomIsland.osdMode && !bottomIsland.layoutOsd
 
                 Canvas {
+                    id: osdIconCanvas
                     anchors.verticalCenter: parent.verticalCenter
                     width: 16
                     height: 15
@@ -641,10 +623,11 @@ Item {
                     onDarkFlagChanged: if (visible) requestPaint()
                     onVisibleChanged: if (visible) requestPaint()
                     Component.onCompleted: if (visible) requestPaint()
-                    onPaint: bottomIsland.drawPixelIcon(getContext("2d"), width, height, iconKind, true)
+                    onPaint: bottomIsland.drawPixelIcon(getContext("2d"), width, height, osdIconCanvas.iconKind, true)
                 }
 
                 Rectangle {
+                    id: osdTrack
                     anchors.verticalCenter: parent.verticalCenter
                     width: 96
                     height: 12
@@ -664,7 +647,7 @@ Item {
 
                         Rectangle {
                             anchors { left: parent.left; top: parent.top; bottom: parent.bottom; margins: 1 }
-                            width: Math.max(0, Math.round((parent.width - 2) * parent.parent.pct / 100.0))
+                            width: Math.max(0, Math.round((parent.width - 2) * osdTrack.pct / 100.0))
                             color: SystemState.osdType === "volume" ? bottomIsland.ui.pxEmerald : bottomIsland.ui.pxGoldBg
 
                             Rectangle {
@@ -771,7 +754,7 @@ Item {
                     onPaint: bottomIsland.drawPixelIcon(getContext("2d"), width, height, "speakerMute", true)
                 }
 
-                // 4. Wi-Fi (чёткие дуги + алый штрих при отключении)
+                // 4. Wi-Fi
                 Canvas {
                     anchors.verticalCenter: parent.verticalCenter
                     width: 17
@@ -785,7 +768,7 @@ Item {
                     onPaint: bottomIsland.drawPixelIcon(getContext("2d"), width, height, "wifi", wifiOn)
                 }
 
-                // 5. Bluetooth (стальной синий)
+                // 5. Bluetooth
                 Canvas {
                     anchors.verticalCenter: parent.verticalCenter
                     width: 11
@@ -800,7 +783,7 @@ Item {
                     onPaint: bottomIsland.drawPixelIcon(getContext("2d"), width, height, "bt", btOn)
                 }
 
-                // 6. Профиль питания (золотая молния / зелёный лист / латунные весы)
+                // 6. Профиль питания
                 Canvas {
                     anchors.verticalCenter: parent.verticalCenter
                     width: 15
@@ -815,7 +798,7 @@ Item {
                     onPaint: bottomIsland.drawPixelIcon(getContext("2d"), width, height, pKind, true)
                 }
 
-                // 7. Буфер обмена (пейзаж в рамке / цепь / свиток либо золотой мини-бейдж)
+                // 7. Буфер обмена
                 Item {
                     anchors.verticalCenter: parent.verticalCenter
                     visible: bottomIsland.barWindow.clipType !== "empty" || bottomIsland.clipMiniStatus !== ""
@@ -915,7 +898,6 @@ Item {
                     onPaint: bottomIsland.drawPixelIcon(getContext("2d"), width, height, "caps", true)
                 }
 
-                // Зелёное перо — индикатор несинхронизированного git
                 Canvas {
                     anchors.verticalCenter: parent.verticalCenter
                     visible: SystemState.gitDirty
@@ -929,7 +911,7 @@ Item {
                     onPaint: bottomIsland.drawPixelIcon(getContext("2d"), width, height, "quill", true)
                 }
 
-                // 9. Глянцевая пиксельная батарейка с латунной клеммой (чистые GPU-слои)
+                // 9. Глянцевая пиксельная батарейка с латунной клеммой
                 Item {
                     id: batGauge
                     anchors.verticalCenter: parent.verticalCenter
@@ -951,7 +933,6 @@ Item {
                         onTriggered: batGauge.chargePhase = (batGauge.chargePhase + 1) % 4
                     }
 
-                    // Внешний корпус
                     Rectangle {
                         x: 0; y: 0; width: 21; height: 13
                         color: bottomIsland.ui.pxOutline
@@ -982,7 +963,6 @@ Item {
                         }
                     }
 
-                    // Латунная клемма справа
                     Rectangle {
                         x: 21; y: 3; width: 3; height: 7
                         color: bottomIsland.ui.pxOutline

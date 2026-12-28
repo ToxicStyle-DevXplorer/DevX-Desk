@@ -35,7 +35,8 @@
       "margin": 10,
       "autoHide": false,
       "parchmentAlways": true,
-      "vines": true
+      "vines": true,
+      "vineBreeze": false
     },
     "dock": {
       "edge": "bottom"

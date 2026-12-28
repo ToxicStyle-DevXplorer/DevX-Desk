@@ -113,6 +113,8 @@ Scope {
     readonly property int cfgBarMargin: Math.max(4, Math.min(32, Math.round(Number(barSt.styleProp("bar.margin", 10)) || 10)))
     readonly property int cfgExclusiveH: Math.max(36, Math.min(72, Math.round(Number(barSt.styleProp("bar.height", 46)) || 46)))
     readonly property bool cfgAutoHide: Boolean(barSt.styleProp("bar.autoHide", false))
+    readonly property bool cfgShowVines: Boolean(barSt.styleProp("bar.vines", true))
+    readonly property bool cfgVineBreeze: Boolean(barSt.styleProp("bar.vineBreeze", false))
 
     readonly property int fs8: uiFs(8)
     readonly property int fs9: uiFs(9)
@@ -386,7 +388,6 @@ Scope {
         const H = Math.floor(h);
         if (W < 36 || H < 28) return;
 
-        // Автоподстройка отступов: компактный режим для старых 44px табличек, полный — для 72px
         const fullMode = H >= 58;
         const x0 = fullMode ? 14 : 3;
         const y0 = fullMode ? 10 : 3;
@@ -412,14 +413,12 @@ Scope {
         f(x0 + 4, y1,     bw - 8, 1,      pxOutline);
         f(x0,     y0 + 4, 1,      bh - 8, pxOutline);
         f(x1,     y0 + 4, 1,      bh - 8, pxOutline);
-        // Ступеньки углов (TL, TR, BL, BR)
         f(x0 + 2, y0 + 1, 2, 1, pxOutline); f(x0 + 1, y0 + 2, 1, 2, pxOutline);
         f(x1 - 3, y0 + 1, 2, 1, pxOutline); f(x1 - 1, y0 + 2, 1, 2, pxOutline);
         f(x0 + 2, y1 - 1, 2, 1, pxOutline); f(x0 + 1, y1 - 3, 1, 2, pxOutline);
         f(x1 - 3, y1 - 1, 2, 1, pxOutline); f(x1 - 1, y1 - 3, 1, 2, pxOutline);
 
         // 3. Резная золотая/бронзовая внешняя рама (3 слоя: блик, дерево, тень)
-        // Верх и низ
         f(x0 + 4, y0 + 1, bw - 8, 1, pxGoldRim);
         f(x0 + 3, y0 + 2, bw - 6, 1, pxBorderGold);
         f(x0 + 3, y0 + 3, bw - 6, 1, pxFrameWoodLit);
@@ -430,7 +429,6 @@ Scope {
         f(x0 + 3, y1 - 3, bw - 6, 1, pxFrameBronze);
         f(x0 + 4, y1 - 4, bw - 8, 1, pxBorderGold);
 
-        // Левый и правый борта
         f(x0 + 1, y0 + 4, 1, bh - 8, pxBorderGold);
         f(x0 + 2, y0 + 3, 1, bh - 6, pxFrameWoodLit);
         f(x0 + 3, y0 + 3, 1, bh - 6, pxBorderOuter);
@@ -441,7 +439,6 @@ Scope {
         f(x1 - 3, y0 + 3, 1, bh - 6, pxFrameBronze);
         f(x1 - 4, y0 + 4, 1, bh - 8, pxBorderGold);
 
-        // Закрываем внутренние углы фаски
         f(x0 + 2, y0 + 2, 2, 2, pxGoldRim);      f(x0 + 3, y0 + 3, 2, 2, pxFrameWoodLit);
         f(x1 - 3, y0 + 2, 2, 2, pxBorderGold);   f(x1 - 4, y0 + 3, 2, 2, pxBorderOuter);
         f(x0 + 2, y1 - 3, 2, 2, pxBorderOuter);  f(x0 + 3, y1 - 4, 2, 2, pxFrameBronze);
@@ -454,7 +451,6 @@ Scope {
         const ph = bh - 10;
         f(px0, py0, pw, ph, pxParchment);
 
-        // Световой край сверху и тёплая тень снизу/по бокам
         f(px0, py0,          pw, 1, pxParchmentLight);
         f(px0, py0 + 1,      pw, 1, pxParchmentLight);
         f(px0, py0 + ph - 1, pw, 1, pxParchmentEdge);
@@ -462,7 +458,7 @@ Scope {
         f(px0,          py0 + 2, 1, ph - 4, pxParchmentShade);
         f(px0 + pw - 1, py0 + 2, 1, ph - 4, pxParchmentShade);
 
-        // Детерминированный Bayer 4×4 дизеринг текстуры бумаги вдоль краёв
+        // Bayer 4×4 дизеринг текстуры бумаги вдоль краёв
         ctx.fillStyle = pxParchmentSpeck;
         ctx.globalAlpha = isDark ? 0.22 : 0.28;
         for (let py = 0; py < ph; py++) {
@@ -477,7 +473,6 @@ Scope {
                 }
             }
         }
-        // Тонкая редкая крапинка бумаги по центру
         ctx.globalAlpha = isDark ? 0.12 : 0.14;
         for (let py = 5; py < ph - 5; py += 6) {
             for (let px = 7; px < pw - 7; px += 19) {
@@ -498,29 +493,25 @@ Scope {
             f(ix0,     iy0 + 3, 1, iy1 - iy0 - 5, pxGoldMid);
             f(ix1,     iy0 + 3, 1, iy1 - iy0 - 5, pxBorderGold);
 
-            // Вогнутые квадратные вырезы + золотые заклёпки в 4 углах
             f(ix0 + 2, iy0 + 1, 1, 2, pxBorderGold); f(ix0 + 1, iy0 + 2, 2, 1, pxBorderGold);
             f(ix1 - 2, iy0 + 1, 1, 2, pxBorderGold); f(ix1 - 2, iy0 + 2, 2, 1, pxBorderGold);
             f(ix0 + 2, iy1 - 2, 1, 2, pxBorderGold); f(ix0 + 1, iy1 - 2, 2, 1, pxBorderGold);
             f(ix1 - 2, iy1 - 2, 1, 2, pxBorderGold); f(ix1 - 2, iy1 - 2, 2, 1, pxBorderGold);
 
-            // 1px заклёпки-гвоздики по углам (как на референсе)
             f(ix0, iy0, 2, 2, pxGoldShadow); f(ix0, iy0, 1, 1, pxGoldRim);
             f(ix1 - 1, iy0, 2, 2, pxGoldShadow); f(ix1 - 1, iy0, 1, 1, pxGoldRim);
             f(ix0, iy1 - 1, 2, 2, pxGoldShadow); f(ix0, iy1 - 1, 1, 1, pxGoldRim);
             f(ix1 - 1, iy1 - 1, 2, 2, pxGoldShadow); f(ix1 - 1, iy1 - 1, 1, 1, pxGoldRim);
         }
 
-        // 6. Если полный размер Canvas (72px) — добавляем барочную филигрань, листья и ягоды
         if (!fullMode) return;
 
-        // 4 угловых латунных завитка, обнимающих фаску таблички
-        drawCornerFiligree(ctx, x0 - 4, y0 - 3, false, false);          // TL
-        drawCornerFiligree(ctx, x1 - 13, y0 - 3, true, false);          // TR
-        drawCornerFiligree(ctx, x0 - 4, y1 - 6, false, true);           // BL
-        drawCornerFiligree(ctx, x1 - 13, y1 - 6, true, true);           // BR
+        // 6. Барочная филигрань, мох, осенние листья и ягоды
+        drawCornerFiligree(ctx, x0 - 4, y0 - 3, false, false);
+        drawCornerFiligree(ctx, x1 - 13, y0 - 3, true, false);
+        drawCornerFiligree(ctx, x0 - 4, y1 - 6, false, true);
+        drawCornerFiligree(ctx, x1 - 13, y1 - 6, true, true);
 
-        // Маленькие золотые бусинки-гвоздики в середине верхней и нижней рамки
         const midX = Math.floor(W / 2);
         f(midX - 1, y0 + 2, 2, 2, pxGoldShadow);
         f(midX - 1, y0 + 2, 1, 1, pxGoldRim);
@@ -528,33 +519,57 @@ Scope {
         f(midX - 1, y1 - 3, 1, 1, pxGoldRim);
 
         if (variant === "right") {
-            // Правая табличка: мох и листики слева сверху, осенний гребень справа сверху, ягоды по низу
+            // Верхняя кромка: мох, осенний гребень и золотые листья
             drawMossTuft(ctx, x0 + 6, y0 - 2, false);
-            drawSmallLeaf(ctx, x0 + 18, y0 - 4, "gold", false, false);
-            drawSmallLeaf(ctx, x0 - 9, y0 + 11, "green", true, false);
-            drawAutumnLeaf(ctx, x1 - 24, y0 - 6, "orange", false, false);
+            drawAutumnLeaf(ctx, x0 + 16, y0 - 7, "orange", false, false);
+            drawSmallLeaf(ctx, x0 + 28, y0 - 4, "gold", false, false);
+            drawAutumnLeaf(ctx, x1 - 24, y0 - 7, "orange", false, false);
+            drawAutumnLeaf(ctx, x1 - 35, y0 - 6, "red", true, false);
             drawSmallLeaf(ctx, x1 - 11, y0 - 4, "gold", false, false);
+            if (bw >= 170) {
+                drawMossTuft(ctx, midX - 18, y0 - 2, true);
+                drawSmallLeaf(ctx, midX + 6, y0 - 4, "green", false, false);
+            }
+            // Бока (особенно внешний левый стык с лозой)
+            drawSmallLeaf(ctx, x0 - 9, y0 + 10, "green", true, false);
+            drawAutumnLeaf(ctx, x0 - 11, y0 + 20, "red", true, true);
+            drawSmallLeaf(ctx, x1 + 1, y0 + 16, "orange", false, false);
+            // Нижняя кромка: ягоды, листья и побег плюща
             drawBerryDrop(ctx, x0 - 2, y1 - 1, false);
             drawSmallLeaf(ctx, x0 + 9, y1 + 1, "red", false, true);
+            drawSmallLeaf(ctx, x0 + 20, y1 + 1, "gold", false, true);
             drawBerryDrop(ctx, x1 - 10, y1 - 1, true);
-            drawSmallLeaf(ctx, x1 - 21, y1 + 1, "orange", true, true);
-            // Тонкий завиток плюща по нижнему краю
-            f(x0 + 16, y1 + 1, 4, 1, pxBranch);
-            f(x0 + 20, y1 + 2, 3, 1, pxMoss);
+            drawSmallLeaf(ctx, x1 - 22, y1 + 1, "orange", true, true);
+            drawSmallLeaf(ctx, x1 - 32, y1 + 1, "green", true, true);
+            f(x0 + 15, y1 + 1, 6, 1, pxBranch);
+            f(x0 + 20, y1 + 2, 4, 1, pxMoss);
         } else {
-            // Левая табличка: росток и золотой лист слева, пара осенних листьев справа сверху, ягоды слева снизу
+            // Верхняя кромка: ростки, мох и осенние листья у стыка с лозой
             drawSmallLeaf(ctx, x0 + 5, y0 - 4, "green", false, false);
-            drawSmallLeaf(ctx, x0 + 15, y0 - 3, "gold", false, false);
-            drawAutumnLeaf(ctx, x1 - 20, y0 - 6, "orange", true, false);
-            drawSmallLeaf(ctx, x1 - 30, y0 - 3, "red", true, false);
-            drawMossTuft(ctx, x0 - 3, y0 + 14, false);
+            drawAutumnLeaf(ctx, x0 + 14, y0 - 7, "gold", false, false);
+            drawSmallLeaf(ctx, x0 + 26, y0 - 4, "orange", false, false);
+            drawAutumnLeaf(ctx, x1 - 20, y0 - 7, "orange", true, false);
+            drawAutumnLeaf(ctx, x1 - 31, y0 - 6, "red", false, false);
+            drawSmallLeaf(ctx, x1 - 40, y0 - 3, "gold", true, false);
+            drawMossTuft(ctx, x1 - 54, y0 - 2, false);
+            if (bw >= 180) {
+                drawMossTuft(ctx, midX - 24, y0 - 2, false);
+                drawSmallLeaf(ctx, midX + 8, y0 - 4, "red", true, false);
+            }
+            // Бока
+            drawMossTuft(ctx, x0 - 3, y0 + 13, false);
+            drawSmallLeaf(ctx, x0 - 9, y0 + 22, "green", true, true);
+            drawAutumnLeaf(ctx, x1 + 1, y0 + 14, "orange", false, false);
+            drawSmallLeaf(ctx, x1 + 2, y0 + 25, "gold", false, true);
+            // Нижняя кромка: ягоды и осенние листья
             drawBerryDrop(ctx, x0 + 1, y1 - 1, false);
             drawSmallLeaf(ctx, x0 + 12, y1 + 1, "orange", false, true);
-            drawSmallLeaf(ctx, x1 - 14, y1 + 1, "red", true, true);
+            drawSmallLeaf(ctx, x0 + 23, y1 + 1, "green", false, true);
+            drawSmallLeaf(ctx, x1 - 15, y1 + 1, "red", true, true);
+            drawSmallLeaf(ctx, x1 - 26, y1 + 1, "gold", true, true);
             drawBerryDrop(ctx, x1 - 6, y1 - 1, true);
-            // Миниатюрная веточка по верхнему правому краю
-            f(x1 - 32, y0 - 1, 6, 1, pxBranch);
-            f(x1 - 29, y0 - 2, 2, 1, pxMossLight);
+            f(x1 - 34, y0 - 1, 7, 1, pxBranch);
+            f(x1 - 30, y0 - 2, 3, 1, pxMossLight);
         }
     }
 
@@ -727,7 +742,7 @@ Scope {
             readonly property int plaqueBodyY: 10
             readonly property int plaqueBodyH: 44
             readonly property int plaqueCanvasH: 72
-            readonly property int archHeight: 90
+            readonly property int archHeight: 72
             readonly property int visibleY: 4
             readonly property int hiddenY: -100
             readonly property bool forceAutoHide: barRoot.cfgAutoHide
@@ -741,18 +756,20 @@ Scope {
                 right: true
             }
 
-            // Запас высоты под каменную арку, фонари на цепях, капли росы и ягоды
-            implicitHeight: 96
+            // Запас высоты под оттягивание лоз вниз; exclusiveZone остаётся компактным
+            implicitHeight: 150
             exclusiveZone: (SystemState.barVisible && !barWindow.effectiveAutoHide)
                            ? barRoot.cfgExclusiveH
                            : 0
             color: "transparent"
 
-            // Клики проходят сквозь прозрачные промежутки и сквозь декоративные лозы
+            // Клики проходят сквозь прозрачные промежутки, кроме 3 островов и узких зон лоз
             mask: Region {
                 Region { item: topIsland }
                 Region { item: centerArch }
                 Region { item: bottomIsland }
+                Region { item: topVines.leftHitZone }
+                Region { item: topVines.rightHitZone }
                 Region {
                     x: 0
                     y: 0
@@ -919,6 +936,14 @@ Scope {
                 Behavior on opacity {
                     enabled: !barRoot.perfMode
                     NumberAnimation { duration: barRoot.uiDur(200); easing.type: barRoot.uiEaseStd }
+                }
+
+                BarVines_UI {
+                    id: topVines
+                    barWindow: barContent.winRef
+                    leftItem: topIsland
+                    centerItem: centerArch
+                    rightItem: bottomIsland
                 }
 
                 BarUp_UI {
