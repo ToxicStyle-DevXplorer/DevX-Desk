@@ -592,6 +592,7 @@ int cmd_scan(int argc, char** argv) {
                 ce.value("mtime_ns", int64_t(-1)) == j.mtime_ns &&
                 ce.value("size", int64_t(-1)) == j.size &&
                 !tp.empty() && file_nonempty(tp) &&
+                (!j.is_video || ce.value("thumbVer", 0) >= 3) &&
                 ce.contains("palette") && ce["palette"].is_array() && !ce["palette"].empty() &&
                 ce.contains("isLive")) {
                 json entry = ce;
@@ -633,24 +634,69 @@ int cmd_scan(int argc, char** argv) {
                 bool broken = false;
 
                 if (job.is_video) {
+                    double dur_sec = 0.0;
                     if (tools.has_ffprobe) {
                         CmdResult pr = run_cmd({
                             "ffprobe", "-v", "error", "-select_streams", "v:0",
-                            "-show_entries", "stream=width,height", "-of", "csv=p=0:s=x", job.path
+                            "-show_entries", "stream=width,height:format=duration",
+                            "-of", "default=noprint_wrappers=1", job.path
                         }, 8000, true);
-                        if (pr.exit_code == 0) std::sscanf(pr.out.c_str(), "%dx%d", &w, &h);
+                        if (pr.exit_code == 0) {
+                            size_t lpos = 0;
+                            while (lpos < pr.out.size()) {
+                                size_t nl = pr.out.find('\n', lpos);
+                                std::string line = (nl == std::string::npos) ? pr.out.substr(lpos) : pr.out.substr(lpos, nl - lpos);
+                                lpos = (nl == std::string::npos) ? pr.out.size() : nl + 1;
+                                if (line.rfind("width=", 0) == 0) w = std::atoi(line.c_str() + 6);
+                                else if (line.rfind("height=", 0) == 0) h = std::atoi(line.c_str() + 7);
+                                else if (line.rfind("duration=", 0) == 0) dur_sec = std::atof(line.c_str() + 9);
+                            }
+                        }
                     }
+                    double seek_sec = (dur_sec > 2.0) ? std::clamp(dur_sec * 0.35, 1.0, 15.0) : 1.0;
+                    char seek_buf[32];
+                    std::snprintf(seek_buf, sizeof(seek_buf), "%.2f", seek_sec);
                     bool ok = false;
+                    const std::string tmp_thumb = (cache_dir / (md5_hex(key_src) + ".tmp." + std::to_string(getpid()) + ".webp")).string();
                     if (tools.has_ffmpeg) {
-                        run_cmd({
-                            "ffmpeg", "-y", "-ss", "00:00:00", "-i", job.path, "-frames:v", "1",
-                            "-vf", "scale=400:250:force_original_aspect_ratio=increase,crop=400:250", thumb_p
-                        }, 10000, false);
-                        ok = file_nonempty(thumb_p);
+                        CmdResult fr1 = run_cmd({
+                            "ffmpeg", "-y", "-ss", seek_buf, "-i", job.path, "-frames:v", "1",
+                            "-vf", "scale='min(1920,iw)':-2:flags=lanczos", "-c:v", "libwebp", "-q:v", "88", tmp_thumb
+                        }, 12000, false);
+                        ok = (fr1.exit_code == 0 && file_nonempty(tmp_thumb));
+                        if (!ok) {
+                            std::error_code rm_ec;
+                            fs::remove(tmp_thumb, rm_ec);
+                            CmdResult fr2 = run_cmd({
+                                "ffmpeg", "-y", "-ss", "00:00:00", "-i", job.path, "-frames:v", "1",
+                                "-vf", "scale='min(1920,iw)':-2:flags=lanczos", "-c:v", "libwebp", "-q:v", "88", tmp_thumb
+                            }, 12000, false);
+                            ok = (fr2.exit_code == 0 && file_nonempty(tmp_thumb));
+                        }
                     }
                     if (!ok && tools.has_ffmpegthumb) {
-                        run_cmd({"ffmpegthumbnailer", "-i", job.path, "-o", thumb_p, "-s", "400", "-t", "0%", "-q", "8"}, 10000, false);
-                        ok = file_nonempty(thumb_p);
+                        const std::string tmp_jpg = (cache_dir / (md5_hex(key_src) + ".tmp." + std::to_string(getpid()) + ".jpg")).string();
+                        std::error_code rm_ec;
+                        fs::remove(tmp_thumb, rm_ec);
+                        fs::remove(tmp_jpg, rm_ec);
+                        CmdResult ft = run_cmd({"ffmpegthumbnailer", "-i", job.path, "-o", tmp_jpg, "-s", "1280", "-t", "35%", "-q", "9"}, 12000, false);
+                        if (ft.exit_code == 0 && file_nonempty(tmp_jpg) && tools.has_magick) {
+                            CmdResult mc = run_cmd({"magick", tmp_jpg, "-quality", "88", tmp_thumb}, 8000, false);
+                            ok = (mc.exit_code == 0 && file_nonempty(tmp_thumb));
+                        }
+                        fs::remove(tmp_jpg, rm_ec);
+                    }
+                    if (ok) {
+                        std::error_code mv_ec;
+                        fs::rename(tmp_thumb, thumb_p, mv_ec);
+                        if (mv_ec) {
+                            ok = false;
+                            std::error_code rm_ec;
+                            fs::remove(tmp_thumb, rm_ec);
+                        }
+                    } else {
+                        std::error_code rm_ec;
+                        fs::remove(tmp_thumb, rm_ec);
                     }
                     broken = !ok;
                 } else {
@@ -674,11 +720,12 @@ int cmd_scan(int argc, char** argv) {
                 std::vector<std::string> pal = broken ? std::vector<std::string>{"#F43F5E"}
                                                       : extract_expressive_palette(thumb_p, tools);
                 json jpal = pal;
-                std::string final_thumb = file_nonempty(thumb_p) ? thumb_p : (job.is_video ? std::string("") : job.path);
+                std::string final_thumb = (!broken && file_nonempty(thumb_p)) ? thumb_p : (job.is_video ? std::string("") : job.path);
 
                 results[idx] = json{
                     {"path", job.path},
                     {"thumbPath", final_thumb},
+                    {"thumbVer", 3},
                     {"mtime_ns", job.mtime_ns},
                     {"size", job.size},
                     {"w", w},

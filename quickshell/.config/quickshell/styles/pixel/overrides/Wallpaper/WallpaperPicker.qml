@@ -78,7 +78,7 @@ PanelWindow {
     readonly property real uiScale: {
         const w = width > 0 ? width : monitorWidth;
         const h = height > 0 ? height : monitorHeight;
-        return Math.max(0.66, Math.min(1.22, Math.min(w / 1520, h / 880)));
+        return Math.max(0.66, Math.min(1.0, Math.min(w / 1920, h / 1080)));
     }
     readonly property int px: Math.max(2, Math.round(2 * uiScale))
     property string pixelFont: "monospace"
@@ -997,8 +997,8 @@ PanelWindow {
             "env",
             "DEVX_TRANSITION_TYPE=" + trType,
             "DEVX_TRANSITION_POS=" + normPos,
-            "DEVX_TRANSITION_DURATION=0.7",
-            "DEVX_TRANSITION_FPS=60",
+            "DEVX_TRANSITION_DURATION=0.45",
+            "DEVX_TRANSITION_FPS=144",
             "DEVX_MONITOR=",
             "DEVX_SKIP_MATUGEN=" + (skipMatugen ? "1" : "0"),
             "DEVX_ONLY_MATUGEN=" + (onlyMatugen ? "1" : "0"),
@@ -1016,7 +1016,7 @@ PanelWindow {
         dispatchWallpaperBackend(activeItem.path, "0.50,0.50", false, "none", true);
     }
 
-    function applyWallpaper(itemOrPath, normPos): void {
+    function applyWallpaper(itemOrPath, normPos, keepOpen): void {
         const path = (typeof itemOrPath === "string") ? itemOrPath : (itemOrPath ? itemOrPath.path : "");
         if (!path) return;
         const nPos = normPos || "0.50,0.50";
@@ -1045,7 +1045,9 @@ PanelWindow {
             dispatchWallpaperBackend(path, nPos, false, currentTransition, false);
         }
 
-        SystemState.wallpaperPickerOpen = false;
+        if (!keepOpen) {
+            SystemState.wallpaperPickerOpen = false;
+        }
     }
 
     function applyRandomWallpaper(): void {
@@ -1089,6 +1091,10 @@ PanelWindow {
     }
 
     function closeSearchOrPicker(): void {
+        if (modalContentItem && modalContentItem.revealActive) {
+            modalContentItem.finishRevealNow();
+            return;
+        }
         if (confirmDelete) {
             deleteConfirmTimer.stop();
             confirmDelete = false;
@@ -1117,13 +1123,22 @@ PanelWindow {
         focus: true
 
         Keys.onEscapePressed: wallWindow.closeSearchOrPicker()
-        Keys.onReturnPressed: if (wallWindow.modalContentItem) wallWindow.modalContentItem.triggerDrop("0.50,0.50")
-        Keys.onLeftPressed: (event) => { if (wallWindow.modalContentItem) wallWindow.modalContentItem.stepDeck((event.modifiers & Qt.ShiftModifier) ? -5 : -1); }
-        Keys.onRightPressed: (event) => { if (wallWindow.modalContentItem) wallWindow.modalContentItem.stepDeck((event.modifiers & Qt.ShiftModifier) ? 5 : 1); }
-        Keys.onUpPressed: if (wallWindow.modalContentItem) wallWindow.modalContentItem.stepDeck(-1)
-        Keys.onDownPressed: if (wallWindow.modalContentItem) wallWindow.modalContentItem.stepDeck(1)
+        Keys.onReturnPressed: {
+            if (wallWindow.modalContentItem) {
+                if (wallWindow.modalContentItem.revealActive) wallWindow.modalContentItem.finishRevealNow();
+                else wallWindow.modalContentItem.triggerDrop("0.50,0.50");
+            }
+        }
+        Keys.onLeftPressed: (event) => { if (wallWindow.modalContentItem && !wallWindow.modalContentItem.revealActive) wallWindow.modalContentItem.stepDeck((event.modifiers & Qt.ShiftModifier) ? -5 : -1); }
+        Keys.onRightPressed: (event) => { if (wallWindow.modalContentItem && !wallWindow.modalContentItem.revealActive) wallWindow.modalContentItem.stepDeck((event.modifiers & Qt.ShiftModifier) ? 5 : 1); }
+        Keys.onUpPressed: if (wallWindow.modalContentItem && !wallWindow.modalContentItem.revealActive) wallWindow.modalContentItem.stepDeck(-1)
+        Keys.onDownPressed: if (wallWindow.modalContentItem && !wallWindow.modalContentItem.revealActive) wallWindow.modalContentItem.stepDeck(1)
 
         Keys.onPressed: (event) => {
+            if (wallWindow.modalContentItem && wallWindow.modalContentItem.revealActive) {
+                event.accepted = (event.key !== Qt.Key_Escape && event.key !== Qt.Key_Return && event.key !== Qt.Key_Enter);
+                return;
+            }
             if (wallWindow.modalContentItem && wallWindow.modalContentItem.searchFocused) return;
 
             if (event.key === Qt.Key_Space && !event.isAutoRepeat) {

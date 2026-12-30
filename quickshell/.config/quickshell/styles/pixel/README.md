@@ -1,91 +1,95 @@
-#### Структура директории `quickshell/.config/quickshell/styles/`
+# Pixel OS — Concept & Visual Design Guide (`styles/pixel/`)
 
-```text
-quickshell/.config/quickshell/styles/
-├── _template/                       # Шаблон (префикс '_' игнорируется сканером)
-│   ├── style.json
-│   └── README.md
-├── system/ .. lite/                 # 12 базовых Style Packs (order: 1..12)
-└── pixel/                           # Эталонный Concept Pack: Pixel OS (order: 13)
-    ├── style.json                   # extends="nothing", isolation="strict", layout.bar.edge="top", 4 overrides, addons[], lockscreen
-    ├── overrides/                   # Активны только перечисленные в style.json: Bar, ControlCenter, Network, Wallpaper
-    │   ├── Bar/                     # (также в папке лежат WIP-копии остальных модулей — неактивны в strict без записи в style.json)
-    │   ├── ControlCenter/
-    │   ├── Network/
-    │   └── Wallpaper/
-    ├── addons/
-    │   └── PixelStatusRibbon.qml    # Кастомный 8-bit CRT HUD (в style.json сейчас enabled: false)
-    └── lockscreen/
-        └── PixelLock_UI.qml         # Эксклюзивный 8-bit CRT LockScreen (onlyForStyle: true)
-```
+> **Hi-Bit Medieval RPG × Autumn Wood & Brass × Tarot Grimoire × Cozy CRT Terminal**  
+> Полностью изолированный Concept Pack (`"id": "pixel"`, `"order": 13`, `"isolation": "strict"`, `"extends": "nothing"`).
 
-#### Как работает каждый слой
+---
 
-1. **Нативный C++20 сканер (`settings_helper --scan-styles` и `--resolve-style-pack <id>`):**
-   - Сканирует `~/.config/quickshell/styles/*/style.json` за **< 5 мс** (13 паков) без спавна Python; `--resolve-style-pack <id>` резолвит один конкретный пак за ~1–2 мс.
-   - Игнорирует папки, начинающиеся с `_` (например `_template`) и `.`.
-   - Проверяет валидность `id` (`^[a-z0-9][a-z0-9_-]{0,47}$`) и безопасность всех путей через `fs::canonical` (**жёстко запрещены `..`, `\`, абсолютные пути и выход за пределы папки пака**).
-   - Собирает `overrides`: если в `style.json` явно задан объект `"overrides"` **или** `"isolation": "strict"`, **`style.json` — единственный источник правды** (файлы в `overrides/` на диске не автоподхватываются). Автообнаружение `overrides/<Slot>.qml` и `overrides/<Slot>/<Slot>.qml` включается только для паков без явного `"overrides"` и не в режиме `strict`.
-   - Также собирает `isolation` (`"strict"` | `"inherit"`), `enabledSlots[]`, `disabledSlots[]` (принудительно фильтрует защищённые `"Settings"`, `"LockScreen"`, `"Power"`), `addons[]` (`mode: persistent|onDemand`, `defaultOpen`, `enabled`, `url`), `lockscreen.exclusive[]`, `assetsUrl` (`assets/`), сохраняет `order` и сортирует по `(order, id)`.
-2. **Единый источник правды (`theme/Theme.qml`):**
-   - `_stylePresets` оставлен только как минимальный аварийный fallback (`system`). Все 13 базовых стилей (`system`..`lite` + `pixel`) и пользовательские паки загружаются из `styles/` в `Theme.allStylePresets` (с заменой при совпадении `id`, без дублей). Доступ к пресету из всех модулей (включая standalone-окна) идёт через реактивный `Theme.presetFor(presetId)` (гарантированный non-null fallback и обычный JS `{}` вместо `Object.create(null)` для Qt 6 `QVariant`).
-   - Рекурсивное наследование `"extends"` работает **между любыми файловыми паками** (глубина до 8, защита от циклов, глубокое слияние `layout`).
-   - Режим изоляции (`Theme.isSlotEnabled(slotName)`):
-     - **`"isolation": "strict"`** (включён в `pixel`): монтируются **только** слоты из `overrides` в `style.json`, белого списка `enabledSlots[]`, `addons[]` и защищённые слоты (`Settings`, `LockScreen`, `Power`); все остальные модули размонтируются (`active: false`, `source: ""`, `0%` CPU/RAM). Проверки `Theme.isSlotEnabled(...)` стоят как в `IpcHandler` и `Connections` внутри `shell.qml`, так и в сервисах (`SystemState`, `StudentService`, `EditorService`, `StudioRouter`), чтобы отключённые слоты не залипали во внутренних флагах. *(Закрытие уже открытых слотов всегда разрешено.)*
-     - **`"isolation": "inherit"`** (по умолчанию для 12 базовых стилей): активны все слоты, кроме перечисленных в `disabledSlots[]`.
-   - Публичный API Concept Packs:
-     - `stylePacksLoaded`, `stylePackChanged()`, `reloadStylePacks()`
-     - `styleProp(path, fallback)`, `stylePropFor(moduleId, path, fallback)`, `styleOverrideUrl(slotName)`
-     - `isSlotEnabled(slotName)` / `isSlotDisabled(slotName)` *(защищённые `"Settings"`, `"LockScreen"`, `"Power"` всегда включены)*, `activeStyleIsolation`, `activeStyleEnabledSlots`, `activeStyleDisabledSlots`, `activeStyleDisabled`, `activeStyleOverrides`, `activeStyleAddons`, `activeStyleAssetsUrl`
-     - `styleSlotErrors`, `reportStyleError(key, msg)`, `clearStyleError(key)` — ошибки загрузки видны прямо в Settings
-     - `availableLockStyles`, `isBuiltinLockStyle(lockId)`, `resolveLockScreenUrl(lockId, styleId)`, `defaultLockStyleFor(styleId)`
-     - `requestAddonAction(action, addonId, method, arg)` и `activeAddonStates` (мост Settings ↔ `StyleAddonsHost_UX`).
-3. **Универсальный слот (`components/Shared/StyleSlot_UX.qml`):**
-   - `pragma ComponentBehavior: Bound`, 0 таймеров.
-   - Поддерживает `when` (для ленивых слотов с сохранением `0%` RAM в покое), `allowDisable` + `Theme.isSlotDisabled(slotName)`, и авто-откат на `defaultComponent`/`defaultSource` при `Loader.Error` с записью ошибки в `Theme.styleSlotErrors`.
-   - **Инвариант IPC:** все `IpcHandler` в `shell.qml` остаются снаружи `StyleSlot_UX`.
-4. **Хост кастомных аддонов (`components/Shared/StyleAddonsHost_UX.qml`) и IPC `style`:**
-   - Монтирует `Theme.activeStyleAddons`: `persistent` живёт пока активен стиль, `onDemand` создаётся по `open`/`toggle` и выгружается после `close`. При переключении стиля все аддоны предыдущего стиля **полностью уничтожаются (`0%` RAM/CPU)**.
-   - Контракт аддона: `property string addonId`, `property bool open`, `function toggle()`, `function close()`, `function handleAction(actionName, payload)`.
-   - Универсальный `IpcHandler { target: "style" }` в `shell.qml`: `rescan()`, `use(styleId)`, `list()`, `toggle(addonId)`, `open(addonId)`, `close(addonId)`, `call(addonId, method, arg)`.
-5. **Все поддерживаемые слоты (`overrides/` и `disabled[]`):**
-   - **Eager (`shell.qml`):** `Bar`, `MainIsland`, `ShortcutsDock`, `ControlCenter`, `DesktopWidgets`, `CodeEditor`, `StudioShell`, `StudioDock`, `Settings` *(защищён от `disabled`)*.
-   - **Lazy (`shell.qml`):** `FileManager`, `Player`, `YouTube`, `Overview`, `Wallpaper`, `Dashboard`, `Power`, `StudentCompanion`, `Network`, `AudioMixer`, `ScreenTools`, `DevPorts`, `HardwareLab`, `AgentDrawer`, `DeviceBridge`, `DropShelf`, `MediaLab`, `VaultLab`, `ActivityPulse`.
-   - **Standalone:** `Screenshot` (`screenshot.qml`, ждёт `Theme.stylePacksLoaded`). `LockSurface.qml` ждёт `Theme.stylePacksLoaded` для не-встроенных локскринов (0 гонок на холодном старте). *(Отдельные `ShellRoot`-окна `AppLauncher.qml`, `ClipboardHistory.qml`, `LogoPicker.qml` вынесены на этап 2.)*
-6. **Инспекция в Settings (`SettingsAppearance_UI.qml`):**
-   - Карточка **Active Concept** показывает текущие `overrides`, `disabled`, `addons` (с кнопкой `Toggle`/`Open` и статусом `ACTIVE`/`ON-DEMAND`/`HIDDEN`/`ERROR`) и блок ошибок `Theme.styleSlotErrors`.
+## 1. Визуальная концепция
 
-#### Как добавить новый стиль-концепт (пошаговая инструкция)
+**Pixel OS** объединяет три тактильные эстетики в единый резкий, «дорогой» hi-bit / 16–128-bit интерфейс без мыла и дешёвого неона:
 
-1. **Скопируй шаблон:**
-   ```bash
-   cp -r quickshell/.config/quickshell/styles/_template quickshell/.config/quickshell/styles/myconcept
-   ```
-   *(Папки с префиксом `_` или `.` сканер пропускает.)*
-2. **Отредактируй `styles/myconcept/style.json`:**
-   - Задай `id`, `order`, `name`, `sub`, `extends` (любой из 13 существующих паков), палитру `dark`/`light`, `layout`, опционально `isolation` (`"strict"` / `"inherit"`), `enabledSlots[]`, `disabledSlots[]`, `overrides{}`, `addons[]`, `lockscreen`.
-3. *(Опционально)* **Добавь `overrides/<Slot>.qml`, `addons/<Addon>.qml`, `lockscreen/<Lock>.qml` или `assets/`:**
-   - При копировании модуля из `components/` в `styles/<id>/overrides/<Slot>/` обнови относительные `import` (4 уровня `../../../../theme`, `../../../../services`, `../../../../components/Shared`, `../../../../components/Settings`), пути `Qt.resolvedUrl(...)` к `scripts/`, убери `IpcHandler`, добавь `qmldir` и явно зарегистрируй точку входа в `style.json` → `"overrides"` (подробный чеклист — в `styles/_template/README.md`).
-   - Для хоткея на аддон в `hyprland.lua`: `hl.bind(mainMod .. " + Alt + P", hl.dsp.exec_cmd("quickshell ipc call style toggle <addonId>"))`.
-4. **Проверь и примени без перезапуска Quickshell:**
-   ```bash
-   ~/.config/quickshell/scripts/settings_helper --scan-styles
-   /usr/lib/qt6/bin/qmllint quickshell/.config/quickshell/styles/myconcept/**/*.qml
-   ```
-   Нажми **`↻ Rescan styles`** в **Settings → Appearance** (или `quickshell ipc call style rescan`) и выбери стиль.
+1. **Тёплое дерево, латунь и пергамент** (`Bar`, `LockScreen`, `Network Windmill`) — резные балки, золотые фаски, осенние лианы, ягоды, мох и мягкий пергаментный фон.
+2. **Tarot Grimoire / Dark Art Nouveau** (`Wallpaper`) — обсидиан, глубокий бордовый бархат, тонкая латунная астролябия, веер карт Таро и чистое HD-окно обоев без визуального шума.
+3. **Уютный CRT / Terminal акцент** (`style.json`, `addons/`) — строгая пиксельная сетка, острые углы (`r: 0.12`, `border: 2`), зелёный терминальный акцент `#22c55e`.
 
-> **Скилл для агента:** `.agent/skills/devx-style-pack/SKILL.md`.
+### Ключевые принципы
+- **Резкость пикселя без мыла:** пиксель-арт и рамки рисуются на `Canvas` с `imageSmoothingEnabled = false` и привязкой к целому шагу `px`.
+- **Чистый центр контента:** декоративные рамки и виньетки держатся строго по периметру и у нижнего края, не создавая полос или шума поверх обоев и текста.
+- **Плавность 144 FPS:** непрерывные анимации (`dividerBeamCanvas`, костёр и искры в `PixelLock_UI`, астролябия, вращение лопастей мельницы) работают на GPU-трансформациях и VSync `FrameAnimation`, а статичные графические слои кэшируются через `layer.enabled: true`.
 
-### Покрытие Hyprland `quickshell-blur` (`hypr/.config/hypr/hyprland.lua:295-300`)
+---
 
-```lua
-match = { namespace = "^(quickshell-launcher|quickshell-clipboard|devx-filemanager|devx-codeeditor|devx-studio|devx-studio-dock|devx-settings|devx-youtube|devx-blueteeth|devx-student-companion|devx-power-console|devx-network|devx-audiomixer|devx-screentools|devx-devports|devx-hardwarelab|devx-agentdrawer|devx-devicebridge)$" }
-```
+## 2. Мастер-палитры
 
-| Категория | Namespace / окна |
+### A. Базовые токены манифеста (`style.json`)
+| Токен | Dark Mode | Light Mode |
+|---|---|---|
+| `bg` | `#080b09` | `#eff5f0` |
+| `surface` | `#101712` | `#fbfdfb` |
+| `text` | `#ecfdf3` | `#0d1a12` |
+| `dim` | `#7da38a` | `#44634e` |
+| `accent` | `#22c55e` | `#22c55e` |
+| Геометрия | `r: 0.12`, `op: 0.98`, `border: 2`, `card: 1.1` | `anim: "minimal"`, `icon: "square"`, `sel: "outline"`, `sw: "fluent"` |
+
+### B. Осеннее дерево и золото (`Bar`, `LockScreen`, `Network`)
+| Роль | HEX |
 |---|---|
-| **С блюром (19)** | `quickshell-launcher`, `quickshell-clipboard`, `devx-filemanager`, `devx-codeeditor`, `devx-studio`, `devx-studio-dock`, `devx-settings`, `devx-youtube`, `devx-blueteeth`, `devx-student-companion`, `devx-power-console`, `devx-network`, `devx-audiomixer`, `devx-screentools`, `devx-devports`, `devx-hardwarelab`, `devx-agentdrawer`, `devx-devicebridge`, `devx-dropshelf` |
-| **Без блюра осознанно (6)** | `devx-screen-ruler` (линейка), `devx-screenshot` (фриз-скриншот), `devx-widget-<id>`, `devx-widget-edit`, `devx-add-reminder`, `devx-photo-picker` |
-| **Без блюра — пропуск (3)** | `devx-overview`, `devx-musicplayer`, `devx-shortcuts-dock` |
-| **Без явного `namespace` (6)** | `Bar.qml`, `MainIsland.qml`, `ControlCenter.qml`, `Dashboard.qml`, `WallpaperPicker.qml`, `LogoPicker.qml` |
-| **Мёртвые legacy-правила (2)** | `quickshell:sidebarRight`, `quickshell:sidebarLeft` (`hyprland.lua:329-338`) |
+| Обводка (Obsidian Outline) | `#1e1009` |
+| Дерево (Dark / Mid / Light) | `#361d11` / `#5a341e` / `#825230` |
+| Латунь и золото (Shadow / Mid / Bg / Rim) | `#87571c` / `#b8873d` / `#e8b64d` / `#fff0ba` |
+| Пергамент (Base / Light) | `#f2e0ba` / `#fbf0d7` |
+| Акценты (Crimson / Emerald / Lantern) | `#c82d3f` / `#1cc472` / `#ffd878` |
+
+### C. Tarot Grimoire (`Wallpaper`)
+| Роль | HEX |
+|---|---|
+| Обсидиан (Base / Deep / Panel / Slate) | `#0d0c12` / `#08070d` / `#14111b` / `#221d2b` |
+| Бордовый бархат (Deep / Base / Wax) | `#3b0f18` / `#5c1a28` / `#7d1c2e` |
+| Латунное золото (Dim / Base / Bright / Spec) | `#8f7222` / `#d4af37` / `#f4dc86` / `#f6df8f` |
+| Слоновая кость и пергамент | `#f5ebd6` / `#efe2c6` / `#e0d2b6` |
+
+---
+
+## 3. Типографика и правила рендера
+
+- **Шрифты:** `Silkscreen` (основной пиксельный UI / заголовки), `Pixelify Sans` (альтернативный display), `JetBrainsMono Nerd Font` (моно/код/иконки). Все шрифты поставляются в `font/.local/share/fonts/DevX-Desk/` (симлинк `~/.local/share/fonts/DevX-Desk`).
+- **Рендер текста:** строго `Text.QtRendering` (Distance Field) и `textFormat: Text.PlainText`; **`Text.NativeRendering` запрещён**, `font.pixelSize` — только целые значения.
+- **Слои и производительность:**
+  - `layer.enabled: true` ставится только на чисто графические `Canvas` (без QML `Text`) либо временно на время анимации (например, `cardPopAnim.running` / `astrolabeSpinAnim.running`).
+  - Все `Canvas` используют `renderStrategy: Canvas.Cooperative`.
+  - В `perfMode` тяжёлые декорации (астролябия, созвездия, live-видеопревью) автоматически отключаются.
+
+---
+
+## 4. Состав Concept Pack (`styles/pixel/`)
+
+Активные слоты определяются **строго** по `style.json` → `"overrides"` (режим `"isolation": "strict"`).
+
+| Модуль / Слот | Точка входа | Визуальные особенности |
+|---|---|---|
+| **Bar** | `overrides/Bar/Bar.qml` | Верхняя деревянно-латунная панель (`edge: "top"`, `height: 46`, `margin: 10`), пергаментные элементы (`parchmentAlways: true`), осенние лианы (`vines: true`), пиксельный попап погоды (`PixelWeatherPopup_UI.qml`). |
+| **ControlCenter** | `overrides/ControlCenter/ControlCenter.qml` | Правый центр управления (`anchor: "right"`) в единой RPG-рамке с общими синглтонами `SystemState` и `NotifService`. |
+| **Network** | `overrides/Network/NetworkOverlay.qml` | Осенняя шапка с тремя вращающимися мельницами (`WindmillBanner_UI.qml`, скорость зависит от трафика), телеметрия RX/TX, вкладки Wi-Fi / Bluetooth / VPN Hub и оптимизированный пиксельный QR-код. |
+| **Wallpaper** | `overrides/Wallpaper/WallpaperPicker.qml` | Полноэкранный hi-bit пикер **Tarot Grimoire**: живой предпросмотр HD-видео (`QtMultimedia` в ленивом `Loader`), `1920px` Lanczos-превью без мыла, чистая одинарная hairline-рамка и лёгкие GPU-градиенты без полос, детальная астролябия (`wheelPx: 2`), **128-bit Wall Shatter** (`WallpaperShatterFX_UX.qml` — старые обои трескаются и разлетаются на `6×4` блоков, открывая новые сзади), **Brawl Stars Case Reveal** (`WallpaperCaseReveal_UX.qml` — вылет карты в центр, импульсы с трещинами, разлёт 8 осколков, вспышка света на весь экран и смена обоев), веер из 7 карт Таро и панель **Grimoire**. Мгновенное переключение системных обоев через `devx-wall` (UNIX-сокет `mpvpaper` + фоновый `matugen`). |
+| **Dashboard** | `overrides/Telemetry/Dashboard.qml` | Панель телеметрии / артбук (`Ctrl + Shift + \``). |
+| **FileManager** | `overrides/FileManager/FileManager.qml` | Файловый менеджер (`Super + E`). |
+| **LockScreen** | `lockscreen/PixelLock_UI.qml` | Эксклюзивный экран блокировки (`onlyForStyle: true`, `defaultLockStyle: "pixel_lock"`): 144 FPS GPU-вращающийся разделитель дня и ночи, непрерывные C¹-сплайн горы и холмы (`evalSpline` + `smin`), монолитный каменный утёс слева, рыцарь у костра с VSync `FrameAnimation` и 6 GPU-искрами. |
+| **Addon** | `addons/PixelStatusRibbon.qml` | Опциональная 8-bit CRT-лента в углу (в `style.json` сейчас `"enabled": false`). |
+
+> Защищённые слоты (`Settings`, `LockScreen`, `Power`) всегда остаются доступными в `strict`-режиме. Неперечисленные в `style.json` папки внутри `overrides/` не подхватываются сканером автоматически.
+
+---
+
+## 5. Проверка и применение
+
+```bash
+# Проверить манифест и активные оверрайды
+~/.config/quickshell/scripts/settings_helper --scan-styles
+
+# Пересканировать стили без перезапуска Quickshell
+quickshell ipc call style rescan
+
+# Проверить QML-файлы пакета
+/usr/lib/qt6/bin/qmllint quickshell/.config/quickshell/styles/pixel/lockscreen/PixelLock_UI.qml
+```

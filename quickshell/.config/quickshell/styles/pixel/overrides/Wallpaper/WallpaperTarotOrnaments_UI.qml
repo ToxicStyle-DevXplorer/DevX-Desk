@@ -17,7 +17,7 @@ Item {
 
     readonly property real s: uiScale
     readonly property int px: Math.max(2, Math.round(2 * s))
-    readonly property int wheelPx: Math.max(3, Math.round(3 * s))
+    readonly property int wheelPx: Math.max(2, Math.round(2 * s))
 
     Behavior on astrolabeAngle {
         enabled: ornaments.animateWheel && !ornaments.perfMode
@@ -29,80 +29,29 @@ Item {
     }
 
     // =========================================================================
-    // 1. 16-BIT СТУПЕНЧАТАЯ ВИНЬЕТКА С ПИКСЕЛЬНЫМ ДИЗЕРИНГОМ (ЧИСТЫЙ ЦЕНТР)
+    // 1. ЧИСТАЯ ПЛАВНАЯ ВИНЬЕТКА НА GPU GRADIENT (0 МБ VRAM, БЕЗ ШУМОВЫХ ПОЛОС)
     // =========================================================================
-    Canvas {
-        id: vignetteCanvas
-        anchors.fill: parent
-        renderStrategy: Canvas.Cooperative
+    Rectangle {
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        height: Math.round(parent.height * 0.10)
         opacity: ornaments.vignetteStrength
-        Component.onCompleted: requestPaint()
-        onWidthChanged: requestPaint()
-        onHeightChanged: requestPaint()
-
-        Connections {
-            target: ornaments
-            function onPxChanged(): void { vignetteCanvas.requestPaint(); }
+        gradient: Gradient {
+            GradientStop { position: 0.0; color: "#5c08070d" }
+            GradientStop { position: 1.0; color: "#0008070d" }
         }
+    }
 
-        onPaint: {
-            if (width <= 0 || height <= 0) return;
-            const ctx = getContext("2d");
-            ctx.imageSmoothingEnabled = false;
-            ctx.clearRect(0, 0, width, height);
-
-            const p = ornaments.px * 2;
-            const cols = Math.ceil(width / p);
-            const rows = Math.ceil(height / p);
-
-            function hBand(y0, h, col) {
-                if (h <= 0) return;
-                ctx.fillStyle = col;
-                ctx.fillRect(0, y0 * p, width, h * p);
-            }
-
-            function hDither(yRow, bandRows, col) {
-                ctx.fillStyle = col;
-                for (let r = 0; r < bandRows; r++) {
-                    const gy = yRow + r;
-                    for (let gx = (r % 2); gx < cols; gx += 2) {
-                        ctx.fillRect(gx * p, gy * p, p, p);
-                    }
-                }
-            }
-
-            // Верхняя ступенчатая тень под пиксельным баннером
-            const topH = Math.max(12, Math.floor(rows * 0.24));
-            const t1 = Math.floor(topH * 0.28);
-            const t2 = Math.floor(topH * 0.26);
-            const t3 = Math.floor(topH * 0.24);
-            hBand(0, t1, "rgba(8, 7, 13, 0.80)");
-            hBand(t1, t2, "rgba(38, 11, 18, 0.54)");
-            hBand(t1 + t2, t3, "rgba(24, 10, 16, 0.28)");
-            hDither(t1 + t2 + t3, 2, "rgba(13, 12, 18, 0.24)");
-
-            // Нижний горизонт под веером карт и астролябией
-            const botH = Math.max(18, Math.floor(rows * 0.44));
-            const botStart = rows - botH;
-            const b1 = Math.floor(botH * 0.24);
-            const b2 = Math.floor(botH * 0.26);
-            const b3 = Math.floor(botH * 0.26);
-            const b4 = botH - b1 - b2 - b3;
-            hDither(botStart - 2, 2, "rgba(13, 12, 18, 0.22)");
-            hBand(botStart, b1, "rgba(24, 10, 16, 0.28)");
-            hBand(botStart + b1, b2, "rgba(59, 15, 24, 0.52)");
-            hBand(botStart + b1 + b2, b3, "rgba(30, 10, 17, 0.78)");
-            hBand(botStart + b1 + b2 + b3, b4, "rgba(8, 7, 13, 0.94)");
-
-            // Узкие боковые затемняющие кромки, чтобы рамка читалась на светлых обоях
-            const sideW = Math.max(6, Math.floor(cols * 0.055));
-            ctx.fillStyle = "rgba(8, 7, 13, 0.62)";
-            ctx.fillRect(0, 0, Math.floor(sideW * 0.45) * p, height);
-            ctx.fillRect(width - Math.floor(sideW * 0.45) * p, 0, Math.floor(sideW * 0.45) * p, height);
-
-            ctx.fillStyle = "rgba(38, 11, 18, 0.30)";
-            ctx.fillRect(Math.floor(sideW * 0.45) * p, 0, Math.ceil(sideW * 0.55) * p, height);
-            ctx.fillRect(width - sideW * p, 0, Math.ceil(sideW * 0.55) * p, height);
+    Rectangle {
+        anchors.bottom: parent.bottom
+        anchors.left: parent.left
+        anchors.right: parent.right
+        height: Math.round(parent.height * 0.18)
+        opacity: ornaments.vignetteStrength
+        gradient: Gradient {
+            GradientStop { position: 0.0; color: "#0008070d" }
+            GradientStop { position: 1.0; color: "#8008070d" }
         }
     }
 
@@ -374,11 +323,12 @@ Item {
     }
 
     // =========================================================================
-    // 3. 16-BIT ДВОЙНАЯ РАМКА, УГЛОВЫЕ ОРНАМЕНТЫ, ЗАСТЁЖКИ И СОЗВЕЗДИЯ
+    // 3. ОДИНАРНАЯ ТОНКАЯ HAIRLINE-РАМКА, УГЛОВЫЕ ОРНАМЕНТЫ, ЗАСТЁЖКИ И СОЗВЕЗДИЯ
     // =========================================================================
     Canvas {
         id: frameCanvas
         anchors.fill: parent
+        layer.enabled: true
         renderStrategy: Canvas.Cooperative
         Component.onCompleted: requestPaint()
         onWidthChanged: requestPaint()
@@ -387,6 +337,11 @@ Item {
         Connections {
             target: ornaments
             function onPxChanged(): void { frameCanvas.requestPaint(); }
+            function onPerfModeChanged(): void { frameCanvas.requestPaint(); }
+        }
+        Connections {
+            target: wheelHolder
+            function onWheelDiamChanged(): void { frameCanvas.requestPaint(); }
         }
 
         onPaint: {
@@ -398,8 +353,8 @@ Item {
             const p = ornaments.px;
             const cols = Math.floor(width / p);
             const rows = Math.floor(height / p);
-            const m1 = 6;
-            const m2 = 10;
+            const m1 = 4;
+            const m2 = m1 + 12;
 
             function rect(gx, gy, gw, gh, col) {
                 if (gw <= 0 || gh <= 0) return;
@@ -440,29 +395,16 @@ Item {
                 }
             }
 
-            // 3.1. Двойная 16-bit рамка по периметру с тёмной контрастной подложкой
+            // 3.1. Тонкая одинарная золотая hairline-рамка по периметру (без двойных/чёрных полос и нахлёстов)
             const w1 = cols - m1 * 2;
             const h1 = rows - m1 * 2;
-            // Обсидиановая подложка под внешней золотой линией
-            rect(m1 - 1, m1 - 1, w1 + 2, 3, "rgba(8, 7, 13, 0.85)");
-            rect(m1 - 1, rows - m1 - 2, w1 + 2, 3, "rgba(8, 7, 13, 0.85)");
-            rect(m1 - 1, m1 - 1, 3, h1 + 2, "rgba(8, 7, 13, 0.85)");
-            rect(cols - m1 - 2, m1 - 1, 3, h1 + 2, "rgba(8, 7, 13, 0.85)");
-
-            // Основная золотая линия рамки
-            rect(m1, m1, w1, 1, "#d4af37");
-            rect(m1 + 24, m1, Math.max(0, w1 - 48), 1, "#f4dc86");
-            rect(m1, rows - m1 - 1, w1, 1, "#b78f2c");
-            rect(m1, m1, 1, h1, "#d4af37");
-            rect(cols - m1 - 1, m1, 1, h1, "#b78f2c");
-
-            // Внутренняя тонкая бронзовая рамка
-            const w2 = cols - m2 * 2;
-            const h2 = rows - m2 * 2;
-            rect(m2, m2, w2, 1, "rgba(183, 143, 44, 0.62)");
-            rect(m2, rows - m2 - 1, w2, 1, "rgba(183, 143, 44, 0.62)");
-            rect(m2, m2, 1, h2, "rgba(183, 143, 44, 0.62)");
-            rect(cols - m2 - 1, m2, 1, h2, "rgba(183, 143, 44, 0.62)");
+            const midTopW = Math.max(0, w1 - 48);
+            rect(m1, m1, Math.min(24, w1), 1, "rgba(212, 175, 55, 0.72)");
+            if (midTopW > 0) rect(m1 + 24, m1, midTopW, 1, "rgba(244, 220, 134, 0.80)");
+            if (w1 > 24) rect(m1 + 24 + midTopW, m1, Math.max(0, w1 - 24 - midTopW), 1, "rgba(212, 175, 55, 0.72)");
+            rect(m1, rows - m1 - 1, w1, 1, "rgba(183, 143, 44, 0.68)");
+            rect(m1, m1, 1, h1, "rgba(212, 175, 55, 0.72)");
+            rect(cols - m1 - 1, m1, 1, h1, "rgba(183, 143, 44, 0.68)");
 
             // 3.2. Четыре симметричных 16-bit угловых орнамента с рубином
             function drawCorner(sx, sy, ox, oy) {

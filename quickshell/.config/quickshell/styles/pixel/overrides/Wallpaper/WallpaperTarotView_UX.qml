@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Layouts
+import QtMultimedia
 import "../../../../components/Shared"
 
 Item {
@@ -32,15 +33,23 @@ Item {
     readonly property color cIvory: wall.cIvory
     readonly property color cInk: "#23170b"
 
-    readonly property real uiScale: Math.max(0.66, Math.min(1.22, Math.min(width / 1520, height / 880)))
+    readonly property real uiScale: Math.max(0.66, Math.min(1.0, Math.min(width / 1920, height / 1080)))
     readonly property int px: Math.max(2, Math.round(2 * uiScale))
     readonly property bool animOk: !wall.perfMode && !wall.reduceMotion && wall.durMul > 0
 
-    // Состояние фонового кроссфейда полноэкранных обоев
+    // Состояние фонового кроссфейда (при листании) и закрывающих FX (Case Reveal -> 128-bit Wall Shatter)
     property string displayedBgSrc: ""
     property string outgoingBgSrc: ""
     property real bgProgress: 1.0
-    property bool isApplying: false
+    property bool shatterActive: false
+    property int shatterGen: 0
+    property string shatterWallSrc: ""
+    property bool revealActive: false
+    property bool revealCardActive: false
+    property var revealItem: null
+    property int revealIndex: 0
+    property string revealPos: "0.50,0.50"
+    property bool revealLightPeak: false
 
     readonly property var activeItem: wall.activeItem
     readonly property string targetBgSrc: {
@@ -65,6 +74,22 @@ Item {
         return out;
     }
 
+    function resolveCurrentWallSrc(): string {
+        const curPath = view.wall.currentSystemWall || "";
+        if (curPath !== "") {
+            const list = view.wall.allWallpapers || [];
+            for (let i = 0; i < list.length; i++) {
+                const it = list[i];
+                if (it && it.path === curPath && !it.broken) {
+                    if (it._fullUrl && it._fullUrl !== "") return it._fullUrl;
+                    const raw = (it.isVideo && it.thumbPath) ? it.thumbPath : (it.path || it.thumbPath || "");
+                    if (raw !== "") return view.wall.toFileUrl(raw);
+                }
+            }
+        }
+        return displayedBgSrc !== "" ? displayedBgSrc : targetBgSrc;
+    }
+
     function syncBgSource(immediate: bool): void {
         if (immediate || displayedBgSrc === "" || displayedBgSrc === targetBgSrc) {
             bgFadeAnim.stop();
@@ -75,7 +100,8 @@ Item {
         }
         outgoingBgSrc = displayedBgSrc;
         displayedBgSrc = targetBgSrc;
-        if (!animOk) {
+        if (!animOk || revealActive) {
+            bgFadeAnim.stop();
             outgoingBgSrc = "";
             bgProgress = 1.0;
         } else {
@@ -93,25 +119,65 @@ Item {
     }
 
     function triggerDrop(pos: string): void {
-        if (!activeItem || isApplying) return;
+        if (!activeItem || revealActive) return;
         const chosen = activeItem;
         const nPos = pos || "0.50,0.50";
         if (!animOk) {
-            wall.applyWallpaper(chosen, nPos);
+            wall.applyWallpaper(chosen, nPos, false);
             return;
         }
-        isApplying = true;
-        applyTimer.pendingItem = chosen;
-        applyTimer.pendingPos = nPos;
-        fanInst.flashApply();
-        applyTimer.restart();
+        bgFadeAnim.stop();
+        shatterActive = false;
+        shatterWallSrc = resolveCurrentWallSrc();
+        revealItem = chosen;
+        revealIndex = Math.max(0, wall.currentIndex);
+        revealPos = nPos;
+        revealLightPeak = false;
+        revealCardActive = true;
+        revealActive = true;
+    }
+
+    function finishRevealNow(): void {
+        const it = revealLoader.item;
+        if (it && typeof it["skipToEnd"] === "function") {
+            it["skipToEnd"]();
+        } else if (revealActive && revealItem) {
+            view.wall.applyWallpaper(revealItem, revealPos, true);
+        }
+        shatterActive = false;
+        shatterWallSrc = "";
+        revealCardActive = false;
+        revealActive = false;
+        revealLightPeak = false;
+        revealItem = null;
+        view.wall.closePicker();
     }
 
     Component.onCompleted: syncBgSource(true)
 
     Component.onDestruction: {
         bgFadeAnim.stop();
-        applyTimer.stop();
+        shatterActive = false;
+        shatterWallSrc = "";
+        revealCardActive = false;
+        revealActive = false;
+        revealLightPeak = false;
+        revealItem = null;
+    }
+
+    Connections {
+        target: view.wall
+        function onVisibleChanged(): void {
+            if (!view.wall.visible) {
+                view.shatterActive = false;
+                view.shatterWallSrc = "";
+                view.outgoingBgSrc = "";
+                view.revealCardActive = false;
+                view.revealActive = false;
+                view.revealLightPeak = false;
+                view.revealItem = null;
+            }
+        }
     }
 
     onTargetBgSrcChanged: syncBgSource(wall.isRestoringWallIndex)
@@ -123,20 +189,9 @@ Item {
         property: "bgProgress"
         from: 0.0
         to: 1.0
-        duration: view.wall.dur(320)
+        duration: view.wall.dur(220)
         easing.type: Easing.OutCubic
         onFinished: view.outgoingBgSrc = ""
-    }
-
-    Timer {
-        id: applyTimer
-        interval: Math.max(80, view.wall.dur(140))
-        property var pendingItem: null
-        property string pendingPos: "0.50,0.50"
-        onTriggered: {
-            view.isApplying = false;
-            view.wall.applyWallpaper(pendingItem || view.activeItem, pendingPos);
-        }
     }
 
     // =========================================================================
@@ -145,6 +200,7 @@ Item {
     Rectangle {
         anchors.fill: parent
         color: view.cObsidian
+        opacity: view.revealLightPeak ? 0.0 : 1.0
 
         Image {
             anchors.fill: parent
@@ -169,15 +225,56 @@ Item {
             mipmap: true
             sourceSize: Qt.size(view.wall.bgSourceWidth, view.wall.bgSourceHeight)
             opacity: view.bgProgress
-            scale: view.animOk ? (1.02 - 0.02 * view.bgProgress) : 1.0
+            scale: 1.0
+        }
+
+        // Нативный HD live-предпросмотр для видео-обоев (выгружается при закрытии пикера)
+        Loader {
+            id: liveVideoLoader
+            anchors.fill: parent
+            active: view.wall.visible && !view.revealLightPeak && Boolean(view.activeItem && view.activeItem.isVideo && !view.activeItem.broken && !view.wall.perfMode)
+            sourceComponent: Component {
+                Item {
+                    id: liveVidHost
+                    anchors.fill: parent
+                    property bool sourceReady: false
+
+                    Component.onDestruction: livePreviewPlayer.stop()
+
+                    MediaPlayer {
+                        id: livePreviewPlayer
+                        source: (view.activeItem && view.activeItem.isVideo) ? view.wall.toFileUrl(view.activeItem.path) : ""
+                        loops: MediaPlayer.Infinite
+                        autoPlay: true
+                        videoOutput: liveVideoOut
+                        onSourceChanged: {
+                            liveVidHost.sourceReady = false;
+                            if (source.toString() !== "") play();
+                        }
+                        onMediaStatusChanged: {
+                            if (mediaStatus === MediaPlayer.BufferedMedia || mediaStatus === MediaPlayer.BufferingMedia) {
+                                liveVidHost.sourceReady = true;
+                            }
+                        }
+                    }
+
+                    VideoOutput {
+                        id: liveVideoOut
+                        anchors.fill: parent
+                        fillMode: VideoOutput.PreserveAspectCrop
+                        visible: liveVidHost.sourceReady && livePreviewPlayer.playbackState === MediaPlayer.PlayingState
+                        opacity: view.bgProgress
+                    }
+                }
+            }
         }
 
         Loader {
             anchors.fill: parent
-            active: view.wall.visible && !view.wall.peekMode && Boolean(view.activeItem && view.activeItem.isAnimated && !view.activeItem.broken)
+            active: view.wall.visible && !view.revealLightPeak && !view.wall.peekMode && Boolean(view.activeItem && view.activeItem.isAnimated && !view.activeItem.broken)
             sourceComponent: Component {
                 AnimatedImage {
-                    source: view.wall.toFileUrl(view.activeItem.path)
+                    source: (view.activeItem && view.activeItem.isAnimated) ? view.wall.toFileUrl(view.activeItem.path) : ""
                     fillMode: Image.PreserveAspectCrop
                     playing: view.wall.visible && !view.wall.peekMode
                     asynchronous: true
@@ -186,15 +283,17 @@ Item {
                 }
             }
         }
+
+        // 128-bit Pixel Wall Shatter вынесен на верхний уровень (z: 80) — срабатывает ПОСЛЕ выбора обоев
     }
 
     // =========================================================================
-    // 2. СЛОЙ ПИКСЕЛЬНОГО ОФОРМЛЕНИЯ (СКРЫВАЕТСЯ ПРИ УДЕРЖАНИИ SPACE)
+    // 2. СЛОЙ ПИКСЕЛЬНОГО ОФОРМЛЕНИЯ (СКРЫВАЕТСЯ ПРИ УДЕРЖАНИИ SPACE ИЛИ REVEAL)
     // =========================================================================
     Item {
         id: chromeLayer
         anchors.fill: parent
-        opacity: view.wall.peekMode ? 0.0 : 1.0
+        opacity: (view.wall.peekMode || view.revealActive) ? 0.0 : 1.0
 
         Behavior on opacity {
             enabled: view.animOk
@@ -462,7 +561,7 @@ Item {
                                 return view.toRoman(tot) + " CARDS" + flt + ws + "  [G]";
                             }
                             textFormat: Text.PlainText
-                            renderType: Text.NativeRendering
+                            renderType: Text.QtRendering
                             font.family: view.pixelFont
                             font.pixelSize: Math.max(9, Math.round(10 * view.uiScale))
                             font.bold: true
@@ -475,7 +574,7 @@ Item {
                             width: parent.width
                             text: "ACTIVE: " + headerInst.activeTitle
                             textFormat: Text.PlainText
-                            renderType: Text.NativeRendering
+                            renderType: Text.QtRendering
                             font.family: view.pixelFont
                             font.pixelSize: Math.max(9, Math.round(10 * view.uiScale))
                             font.letterSpacing: 0.8
@@ -547,7 +646,7 @@ Item {
                             Layout.fillWidth: true
                             text: ":: ALCHEMY & CONTROLS"
                             textFormat: Text.PlainText
-                            renderType: Text.NativeRendering
+                            renderType: Text.QtRendering
                             font.family: view.pixelFont
                             font.pixelSize: Math.max(9, Math.round(11 * view.uiScale))
                             font.bold: true
@@ -586,7 +685,7 @@ Item {
                                 anchors.centerIn: parent
                                 text: "AUTO"
                                 textFormat: Text.PlainText
-                                renderType: Text.NativeRendering
+                                renderType: Text.QtRendering
                                 font.family: view.pixelFont
                                 font.pixelSize: Math.max(8, Math.round(9 * view.uiScale))
                                 font.bold: true
@@ -655,7 +754,7 @@ Item {
                                 anchors.centerIn: parent
                                 text: view.wall.matugenSchemes[view.wall.effectiveSchemeIndex].label
                                 textFormat: Text.PlainText
-                                renderType: Text.NativeRendering
+                                renderType: Text.QtRendering
                                 font.family: view.pixelFont
                                 font.pixelSize: Math.max(8, Math.round(9 * view.uiScale))
                                 font.bold: true
@@ -677,14 +776,14 @@ Item {
                         Rectangle {
                             Layout.fillWidth: true
                             Layout.preferredHeight: Math.round(28 * view.uiScale)
-                            color: view.wall.matugenMode === "light" ? view.cBronzeDark : (modeBtnMa.containsMouse ? view.cSlate : view.cObsidian)
+                            color: view.wall.matugenMode === "light" ? view.cGoldDim : (modeBtnMa.containsMouse ? view.cSlate : view.cObsidian)
                             border.width: view.px
                             border.color: modeBtnMa.containsMouse ? view.cGoldBright : view.cGold
                             Text {
                                 anchors.centerIn: parent
                                 text: view.wall.matugenMode === "dark" ? "MODE: DARK" : "MODE: LIGHT"
                                 textFormat: Text.PlainText
-                                renderType: Text.NativeRendering
+                                renderType: Text.QtRendering
                                 font.family: view.pixelFont
                                 font.pixelSize: Math.max(8, Math.round(9 * view.uiScale))
                                 font.bold: true
@@ -712,7 +811,7 @@ Item {
                                 anchors.centerIn: parent
                                 text: "FX: " + view.wall.currentTransition.toUpperCase()
                                 textFormat: Text.PlainText
-                                renderType: Text.NativeRendering
+                                renderType: Text.QtRendering
                                 font.family: view.pixelFont
                                 font.pixelSize: Math.max(8, Math.round(9 * view.uiScale))
                                 font.bold: true
@@ -737,7 +836,7 @@ Item {
                                 anchors.centerIn: parent
                                 text: view.wall.targetWorkspace === 0 ? "WS: ALL" : ("WS: 0" + view.wall.targetWorkspace)
                                 textFormat: Text.PlainText
-                                renderType: Text.NativeRendering
+                                renderType: Text.QtRendering
                                 font.family: view.pixelFont
                                 font.pixelSize: Math.max(8, Math.round(9 * view.uiScale))
                                 font.bold: true
@@ -777,7 +876,7 @@ Item {
                                 anchors.centerIn: parent
                                 text: view.wall.isCropping ? "CROP..." : "FIT [C]"
                                 textFormat: Text.PlainText
-                                renderType: Text.NativeRendering
+                                renderType: Text.QtRendering
                                 font.family: view.pixelFont
                                 font.pixelSize: Math.max(8, Math.round(9 * view.uiScale))
                                 font.bold: true
@@ -802,7 +901,7 @@ Item {
                                 anchors.centerIn: parent
                                 text: "COPY [Y]"
                                 textFormat: Text.PlainText
-                                renderType: Text.NativeRendering
+                                renderType: Text.QtRendering
                                 font.family: view.pixelFont
                                 font.pixelSize: Math.max(8, Math.round(9 * view.uiScale))
                                 font.bold: true
@@ -827,7 +926,7 @@ Item {
                                 anchors.centerIn: parent
                                 text: view.wall.confirmDelete ? "CONFIRM?" : "DEL [X]"
                                 textFormat: Text.PlainText
-                                renderType: Text.NativeRendering
+                                renderType: Text.QtRendering
                                 font.family: view.pixelFont
                                 font.pixelSize: Math.max(8, Math.round(9 * view.uiScale))
                                 font.bold: true
@@ -841,6 +940,107 @@ Item {
                                 onClicked: view.wall.requestDeleteWallpaper(view.activeItem)
                             }
                         }
+                    }
+                }
+            }
+        }
+        // Закрывающее 128-bit Brawl Stars Case Reveal overlay (вылет карты в центр, трещины, вспышка света)
+    }
+
+    // Фаза 2 (после выбора): 128-bit Pixel Wall Shatter — старые обои ломаются на 6x4 квадратики,
+    // открывая уже применённые новые обои на реальном рабочем столе
+    Loader {
+        id: shatterLoader
+        anchors.fill: parent
+        z: 80
+        active: view.wall.visible && view.shatterActive && view.shatterWallSrc !== ""
+        sourceComponent: Component {
+            Item {
+                anchors.fill: parent
+
+                WallpaperShatterFX_UX {
+                    anchors.fill: parent
+                    oldSource: view.shatterWallSrc
+                    srcW: view.wall.bgSourceWidth
+                    srcH: view.wall.bgSourceHeight
+                    px: view.px
+                    triggerGen: view.shatterGen
+                    onFinished: {
+                        view.shatterActive = false;
+                        view.shatterWallSrc = "";
+                        view.revealCardActive = false;
+                        view.revealActive = false;
+                        view.revealLightPeak = false;
+                        view.revealItem = null;
+                        view.wall.closePicker();
+                    }
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    hoverEnabled: false
+                    onClicked: view.finishRevealNow()
+                }
+            }
+        }
+    }
+
+    // Фаза 1 (выбор): Brawl Stars Case Reveal — вылет карточки в центр, трещины, вспышка света
+    Loader {
+        id: revealLoader
+        anchors.fill: parent
+        z: 90
+        active: view.wall.visible && view.revealCardActive && view.revealItem !== null
+        sourceComponent: Component {
+            WallpaperCaseReveal_UX {
+                anchors.fill: parent
+                cardArtSrc: {
+                    const it = view.revealItem;
+                    if (!it || it.broken) return "";
+                    if (it._cardUrl && it._cardUrl !== "") return it._cardUrl;
+                    if (it._fullUrl && it._fullUrl !== "") return it._fullUrl;
+                    return it._fileUrl || "";
+                }
+                cardTitle: {
+                    const it = view.revealItem;
+                    if (!it) return "";
+                    return it._cleanName || ((it.path || "").split("/").pop().replace(/\.[^/.]+$/, "").replace(/[_\-]+/g, " ").toUpperCase());
+                }
+                romanNum: view.toRoman(view.revealIndex + 1)
+                isLive: Boolean(view.revealItem && (view.revealItem.isVideo || view.revealItem.isAnimated))
+                pixelFont: view.pixelFont
+                uiScale: view.uiScale
+                px: view.px
+                cardSrcW: view.wall.cardSourceWidth
+                cardSrcH: view.wall.cardSourceHeight
+                onDispatchRequested: {
+                    if (view.revealItem) {
+                        view.wall.applyWallpaper(view.revealItem, view.revealPos, true);
+                    }
+                }
+                onLightPeakReached: {
+                    view.revealLightPeak = true;
+                    if (view.shatterWallSrc !== "") {
+                        view.shatterGen = view.shatterGen + 1;
+                        view.shatterActive = true;
+                    }
+                }
+                onSkipped: {
+                    view.shatterActive = false;
+                    view.shatterWallSrc = "";
+                    view.revealCardActive = false;
+                    view.revealActive = false;
+                    view.revealLightPeak = false;
+                    view.revealItem = null;
+                    view.wall.closePicker();
+                }
+                onFinished: {
+                    view.revealCardActive = false;
+                    if (!view.shatterActive) {
+                        view.revealActive = false;
+                        view.revealLightPeak = false;
+                        view.revealItem = null;
+                        view.wall.closePicker();
                     }
                 }
             }

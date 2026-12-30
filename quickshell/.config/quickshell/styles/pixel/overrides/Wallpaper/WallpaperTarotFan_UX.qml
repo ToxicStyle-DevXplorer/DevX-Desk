@@ -172,7 +172,7 @@ Item {
                 anchors.centerIn: parent
                 text: fan.wall.isScanning ? "SCANNING ARCHIVE..." : "NO CARDS MATCH THIS FILTER"
                 textFormat: Text.PlainText
-                renderType: Text.NativeRendering
+                renderType: Text.QtRendering
                 font.family: fan.pixelFont
                 font.pixelSize: Math.max(10, Math.round(12 * fan.s))
                 font.bold: true
@@ -213,7 +213,7 @@ Item {
             readonly property real centerLift: Math.max(0.0, 1.0 - absOff) * 24 * fan.s
             property real hoverLift: (isHovered && !isCenter) ? (12 * fan.s) : 0.0
 
-            readonly property real baseScale: isCenter ? 1.12 : Math.max(0.90, 0.99 - Math.abs(modelData) * 0.025)
+            readonly property real baseScale: isCenter ? 1.06 : Math.max(0.86, 0.95 - Math.abs(modelData) * 0.025)
             readonly property real cardScale: baseScale + (isHovered && !isCenter ? 0.03 : 0.0) + (isCenter ? fan.applyGlow * 0.035 : 0.0)
 
             visible: slotVisible && cardItem !== null
@@ -397,7 +397,7 @@ Item {
                                 anchors.centerIn: parent
                                 text: cardImg.status === Image.Error ? "NO PREVIEW" : "LOADING..."
                                 textFormat: Text.PlainText
-                                renderType: Text.NativeRendering
+                                renderType: Text.QtRendering
                                 font.family: fan.pixelFont
                                 font.pixelSize: Math.max(8, Math.round(9 * fan.s))
                                 font.bold: true
@@ -459,7 +459,7 @@ Item {
                             anchors.centerIn: parent
                             text: "*"
                             textFormat: Text.PlainText
-                            renderType: Text.NativeRendering
+                            renderType: Text.QtRendering
                             font.family: fan.pixelFont
                             font.pixelSize: Math.max(9, Math.round(11 * fan.s))
                             font.bold: true
@@ -496,7 +496,7 @@ Item {
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: "LIVE"
                                 textFormat: Text.PlainText
-                                renderType: Text.NativeRendering
+                                renderType: Text.QtRendering
                                 font.family: fan.pixelFont
                                 font.pixelSize: Math.max(7, Math.round(8 * fan.s))
                                 font.bold: true
@@ -537,7 +537,7 @@ Item {
                         verticalAlignment: Text.AlignVCenter
                         text: slotRoot.cardItem ? (fan.toRoman(slotRoot.wallIdx + 1) + " - " + fan.shortCardTitle(slotRoot.cardItem)) : ""
                         textFormat: Text.PlainText
-                        renderType: Text.NativeRendering
+                        renderType: Text.QtRendering
                         font.family: fan.pixelFont
                         font.pixelSize: Math.max(8, Math.round(9 * fan.s))
                         font.bold: true
@@ -565,7 +565,7 @@ Item {
                         anchors.centerIn: parent
                         text: fan.toRoman(slotRoot.wallIdx + 1)
                         textFormat: Text.PlainText
-                        renderType: Text.NativeRendering
+                        renderType: Text.QtRendering
                         font.family: fan.pixelFont
                         font.pixelSize: Math.max(8, Math.round(9 * fan.s))
                         font.bold: true
@@ -756,7 +756,7 @@ Item {
                     anchors.horizontalCenterOffset: fan.px * 0.5
                     text: degTxt.text
                     textFormat: Text.PlainText
-                    renderType: Text.NativeRendering
+                    renderType: Text.QtRendering
                     font.family: fan.pixelFont
                     font.pixelSize: degTxt.font.pixelSize
                     font.bold: true
@@ -768,7 +768,7 @@ Item {
                     anchors.centerIn: parent
                     text: slotRoot.modelData === 0 ? "0\u00b0" : ((slotRoot.modelData > 0 ? "+" : "") + (slotRoot.modelData * 6) + "\u00b0")
                     textFormat: Text.PlainText
-                    renderType: Text.NativeRendering
+                    renderType: Text.QtRendering
                     font.family: fan.pixelFont
                     font.pixelSize: Math.max(9, Math.round((slotRoot.isCenter ? 11.5 : 10) * fan.s))
                     font.bold: true

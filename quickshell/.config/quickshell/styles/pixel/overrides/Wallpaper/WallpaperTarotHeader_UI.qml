@@ -252,7 +252,7 @@ Item {
                 horizontalAlignment: Text.AlignHCenter
                 text: hdr.activeTitle
                 textFormat: Text.PlainText
-                renderType: Text.NativeRendering
+                renderType: Text.QtRendering
                 font.family: hdr.pixelFont
                 font.pixelSize: Math.max(14, Math.round(21 * hdr.s))
                 font.weight: Font.Bold
@@ -271,7 +271,7 @@ Item {
                 horizontalAlignment: Text.AlignHCenter
                 text: hdr.activeTitle
                 textFormat: Text.PlainText
-                renderType: Text.NativeRendering
+                renderType: Text.QtRendering
                 font.family: hdr.pixelFont
                 font.pixelSize: Math.max(14, Math.round(21 * hdr.s))
                 font.weight: Font.Bold
@@ -298,7 +298,7 @@ Item {
                 anchors.verticalCenterOffset: hdr.px * 0.5
                 text: hdr.metaLine
                 textFormat: Text.PlainText
-                renderType: Text.NativeRendering
+                renderType: Text.QtRendering
                 font.family: hdr.pixelFont
                 font.pixelSize: Math.max(9, Math.round(10 * hdr.s))
                 font.bold: true
@@ -311,7 +311,7 @@ Item {
                 anchors.centerIn: parent
                 text: hdr.metaLine
                 textFormat: Text.PlainText
-                renderType: Text.NativeRendering
+                renderType: Text.QtRendering
                 font.family: hdr.pixelFont
                 font.pixelSize: Math.max(9, Math.round(10 * hdr.s))
                 font.bold: true
@@ -448,7 +448,7 @@ Item {
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: tabItem.modelData.label
                                     textFormat: Text.PlainText
-                                    renderType: Text.NativeRendering
+                                    renderType: Text.QtRendering
                                     font.family: hdr.pixelFont
                                     font.pixelSize: Math.max(9, Math.round(10.5 * hdr.s))
                                     font.bold: true
@@ -472,7 +472,7 @@ Item {
                                         anchors.centerIn: parent
                                         text: String(tabItem.modelData.count)
                                         textFormat: Text.PlainText
-                                        renderType: Text.NativeRendering
+                                        renderType: Text.QtRendering
                                         font.family: hdr.pixelFont
                                         font.pixelSize: Math.max(8, Math.round(9 * hdr.s))
                                         font.bold: true
@@ -540,7 +540,7 @@ Item {
                     Text {
                         text: ">"
                         textFormat: Text.PlainText
-                        renderType: Text.NativeRendering
+                        renderType: Text.QtRendering
                         font.family: hdr.pixelFont
                         font.pixelSize: Math.max(10, Math.round(12 * hdr.s))
                         font.bold: true
@@ -577,7 +577,7 @@ Item {
                             visible: searchInput.text === ""
                             text: "SEARCH ARCHIVE..."
                             textFormat: Text.PlainText
-                            renderType: Text.NativeRendering
+                            renderType: Text.QtRendering
                             font.family: hdr.pixelFont
                             font.pixelSize: Math.max(9, Math.round(10 * hdr.s))
                             color: Qt.alpha(hdr.cIvory, 0.42)
@@ -596,7 +596,7 @@ Item {
                             anchors.centerIn: parent
                             text: "X"
                             textFormat: Text.PlainText
-                            renderType: Text.NativeRendering
+                            renderType: Text.QtRendering
                             font.family: hdr.pixelFont
                             font.pixelSize: Math.max(8, Math.round(9 * hdr.s))
                             font.bold: true

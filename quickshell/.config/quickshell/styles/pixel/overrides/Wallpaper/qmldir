@@ -3,3 +3,5 @@ WallpaperTarotView_UX 1.0 WallpaperTarotView_UX.qml
 WallpaperTarotOrnaments_UI 1.0 WallpaperTarotOrnaments_UI.qml
 WallpaperTarotHeader_UI 1.0 WallpaperTarotHeader_UI.qml
 WallpaperTarotFan_UX 1.0 WallpaperTarotFan_UX.qml
+WallpaperShatterFX_UX 1.0 WallpaperShatterFX_UX.qml
+WallpaperCaseReveal_UX 1.0 WallpaperCaseReveal_UX.qml
