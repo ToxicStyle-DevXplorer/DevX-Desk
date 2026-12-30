@@ -8,47 +8,11 @@ Rectangle {
 
     Layout.preferredWidth: 168
     Layout.fillHeight: true
-    radius: host.r18
-    color: host.cSurf48
+    radius: 0
+    color: "#EFE0BE"
     border.width: 2
-    border.color: host.cMangaBorder
+    border.color: "#7D582E"
     clip: true
-
-    // Ленивый кэшированный Halftone-угол (только если !perfMode)
-    Loader {
-        anchors.left: parent.left
-        anchors.bottom: parent.bottom
-        width: 96
-        height: 96
-        active: !sidebarRoot.host.perfMode
-        sourceComponent: Component {
-            Canvas {
-                id: sidebarHalftone
-                layer.enabled: true
-                onPaint: {
-                    const ctx = getContext("2d")
-                    ctx.clearRect(0, 0, width, height)
-                    const tc = sidebarRoot.host.cText
-                    ctx.fillStyle = Qt.rgba(tc.r, tc.g, tc.b, sidebarRoot.host.isDark ? 0.08 : 0.10).toString()
-                    const step = 7
-                    for (let x = 4; x < width; x += step) {
-                        for (let y = 4; y < height; y += step) {
-                            const d = (1.0 - x / width) * (y / height)
-                            if (d > 0.14) {
-                                ctx.beginPath()
-                                ctx.arc(x, y, Math.min(2.1, d * 2.4), 0, Math.PI * 2)
-                                ctx.fill()
-                            }
-                        }
-                    }
-                }
-                Connections {
-                    target: sidebarRoot.host
-                    function onIsDarkChanged() { sidebarHalftone.requestPaint() }
-                }
-            }
-        }
-    }
 
     ColumnLayout {
         anchors.fill: parent

@@ -4,3 +4,6 @@ EditorTopBar 1.0 EditorTopBar.qml
 EditorStatusBar 1.0 EditorStatusBar.qml
 EditorStylePicker 1.0 EditorStylePicker.qml
 SyntaxHighlighterBridge_UX 1.0 SyntaxHighlighterBridge_UX.qml
+ForgeFrame_UI 1.0 ForgeFrame_UI.qml
+ForgeExplorer_UI 1.0 ForgeExplorer_UI.qml
+ForgeBlueprintPanel_UI 1.0 ForgeBlueprintPanel_UI.qml

@@ -1,4 +1,9 @@
 pragma ComponentBehavior: Bound
+// =========================================================================
+// [UI] FILE MANAGER PREVIEW — Runeforge Guild "Inspect Item" Ledger Card
+// Matches the right parchment panel: carved walnut header, framed mat,
+// dark sepia metadata grid, and 4 stacked parchment-bevel action buttons.
+// =========================================================================
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls
@@ -7,287 +12,219 @@ Rectangle {
     id: previewRoot
     required property var host
 
-    anchors.fill: parent
-    radius: host.r18
-    color: host.cSurf52
-    border.width: 2
-    border.color: host.cMangaBorder
-    clip: false
-
-    rotation: host.fxHeavy ? host.previewTilt : 0
-    scale: host.fxHeavy ? host.previewFlyScale : 1.0
-    transformOrigin: Item.Center
-    transform: Translate {
-        x: previewRoot.host.fxHeavy ? Math.round(previewRoot.host.previewFlyX) : 0
-    }
-
     readonly property var curItem: host.selectedItem
+    readonly property bool isEditable: curItem !== null && host.canOpenInCodeEditor(curItem)
     readonly property string previewMode: {
-        if (!curItem) return "none"
-        if (host.studioPeekData || host.studioPeekLoading) return "peek"
-        if (curItem.category === "image") return "image"
-        if (curItem.category === "code" || curItem.category === "text") return "text"
-        return "telemetry"
+        if (!curItem) return "none";
+        if (curItem.category === "image") return "image";
+        if (host.previewText && host.previewText !== "" && (curItem.category === "code" || curItem.category === "text")) return "text";
+        return "icon";
     }
 
-    readonly property var quickActions: [
-        { label: "Copy",   icon: "\uf0c5", danger: false, kind: "copy" },
-        { label: "Cut",    icon: "\uf0c4", danger: false, kind: "cut" },
-        { label: "Path",   icon: "\uf0c1", danger: false, kind: "path" },
-        { label: "Rename", icon: "\uf044", danger: false, kind: "rename" },
-        { label: "Trash",  icon: "\uf1f8", danger: true,  kind: "trash" }
-    ]
-
-    function runQuickAction(kind) {
-        if (kind === "copy") host.copyOrCutTargets("copy")
-        else if (kind === "cut") host.copyOrCutTargets("cut")
-        else if (kind === "path") host.copyPathToSystem(false)
-        else if (kind === "rename") host.startAction("rename")
-        else if (kind === "trash") host.startAction("trash")
+    readonly property string itemTypeLabel: {
+        if (!curItem) return "—";
+        const cat = curItem.category || "file";
+        if (curItem.isDir) return "Guild Folder";
+        if (cat === "code") return "Code Scroll (" + (curItem.ext || "src") + ")";
+        if (cat === "text") return "Guild Document";
+        if (cat === "image") return "Cartography Image";
+        if (cat === "pdf") return "Bounty / PDF Ledger";
+        if (cat === "archive") return "Loot Archive";
+        if (cat === "video") return "Scrying Crystal (Video)";
+        if (cat === "audio") return "Bardic Recording";
+        return "Guild Artifact";
     }
 
-    // GPU Speech Bubble Tail (0 Canvas.requestPaint)
-    Item {
-        visible: previewRoot.curItem !== null
-        x: -7
-        y: 0
-        width: 14
-        height: 14
-        z: 5
-        clip: false
-        transform: Translate {
-            y: Math.max(24, Math.min(previewRoot.height - 38, Math.round(previewRoot.host.speechPointerY - 7)))
-        }
-        Rectangle {
-            anchors.centerIn: parent
-            width: 11
-            height: 11
-            rotation: 45
-            antialiasing: true
-            color: previewRoot.host.cSurf85
-            border.width: 2
-            border.color: previewRoot.host.cMangaBorder
-        }
-        // Перекрытие внутренней половины ромба, чтобы он сливался с рамкой превью
-        Rectangle {
-            x: 7
-            y: -2
-            width: 8
-            height: 18
-            color: previewRoot.host.cSurf52
-        }
+    readonly property string itemRarity: {
+        if (!curItem) return "—";
+        const cat = curItem.category || "file";
+        if (cat === "code" || cat === "pdf") return "Rank S";
+        if (curItem.isDir || cat === "image" || cat === "archive") return "Rank A";
+        if (cat === "text") return "Rank B";
+        return "Common";
     }
+
+    readonly property string itemStatus: {
+        if (!curItem) return "Idle";
+        if (curItem.isDir) return "Active Directory";
+        if (isEditable) return "Editable · Runeforge IDE";
+        return "Ready to Inspect";
+    }
+
+    anchors.fill: parent
+    color: "#3B2314"
+    border.width: 2
+    border.color: "#7D582E"
+    clip: true
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.margins: 14
-        spacing: 10
-        visible: previewRoot.curItem !== null
+        anchors.margins: 2
+        spacing: 0
 
-        // Заголовок файла
-        RowLayout {
+        // 1. Carved Walnut Header Bar ("Inspect Item")
+        Rectangle {
             Layout.fillWidth: true
-            spacing: 10
+            Layout.preferredHeight: 30
+            color: "#4A2F1D"
 
             Rectangle {
-                width: 38; height: 38; radius: previewRoot.host.r12
-                color: previewRoot.host.cAccent14
-                border.width: 1
-                border.color: previewRoot.host.cAccent35
-                Text {
-                    anchors.centerIn: parent
-                    text: previewRoot.host.iconFor(previewRoot.curItem)
-                    textFormat: Text.PlainText
-                    color: previewRoot.host.categoryColor(previewRoot.curItem)
-                    font.family: previewRoot.host.fontMono
-                    font.pixelSize: previewRoot.host.fs15
-                }
+                anchors.bottom: parent.bottom
+                anchors.left: parent.left
+                anchors.right: parent.right
+                height: 2
+                color: "#9E723C"
             }
 
-            ColumnLayout {
-                Layout.fillWidth: true
-                spacing: 2
-                Text {
-                    Layout.fillWidth: true
-                    text: previewRoot.curItem ? previewRoot.curItem.name : ""
-                    textFormat: Text.PlainText
-                    color: previewRoot.host.cText
-                    font.family: previewRoot.host.fontUi
-                    font.pixelSize: previewRoot.host.fs13
-                    font.bold: true
-                    elide: Text.ElideRight
-                }
-                Text {
-                    Layout.fillWidth: true
-                    text: {
-                        const it = previewRoot.curItem
-                        if (!it) return ""
-                        const cat = (it.category || "file").toUpperCase()
-                        return it.isDir ? "DIRECTORY" : (cat + "  •  " + (it.sizeText || "0 B"))
-                    }
-                    textFormat: Text.PlainText
-                    color: previewRoot.host.cTextDim
-                    font.family: previewRoot.host.fontMono
-                    font.pixelSize: previewRoot.host.fs10
-                    elide: Text.ElideRight
-                }
-            }
-        }
-
-        // Основная область превью — единый Loader (в памяти только активная ветка)
-        Rectangle {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            radius: previewRoot.host.r12
-            color: previewRoot.host.cBg82
-            border.width: 1
-            border.color: previewRoot.host.cText08
-            clip: true
-
-            Loader {
-                anchors.fill: parent
-                anchors.margins: 8
-                sourceComponent: {
-                    const m = previewRoot.previewMode
-                    if (m === "peek") return peekComp
-                    if (m === "image") return imageComp
-                    if (m === "text") return textComp
-                    if (m === "telemetry") return telemetryComp
-                    return null
-                }
-            }
-        }
-
-        // Быстрые действия
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: 6
-            Repeater {
-                model: previewRoot.quickActions
-                delegate: Rectangle {
-                    id: qaBtn
-                    required property var modelData
-                    Layout.fillWidth: true
-                    height: 30
-                    radius: previewRoot.host.r10
-                    color: qaM.containsMouse
-                           ? (qaBtn.modelData.danger ? previewRoot.host.cDanger22 : previewRoot.host.cAccent18)
-                           : previewRoot.host.cText06
-                    border.width: 1
-                    border.color: qaM.containsMouse
-                                  ? (qaBtn.modelData.danger ? previewRoot.host.cDanger : previewRoot.host.accent)
-                                  : previewRoot.host.cText08
-
-                    Text {
-                        anchors.centerIn: parent
-                        text: qaBtn.modelData.icon
-                        textFormat: Text.PlainText
-                        color: qaM.containsMouse
-                               ? (qaBtn.modelData.danger ? previewRoot.host.cDanger : previewRoot.host.accent)
-                               : previewRoot.host.cText
-                        font.family: previewRoot.host.fontMono
-                        font.pixelSize: previewRoot.host.fs12
-                    }
-                    MouseArea {
-                        id: qaM
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: previewRoot.runQuickAction(qaBtn.modelData.kind)
-                    }
-                }
-            }
-        }
-
-        // Кнопка Open / Edit
-        Rectangle {
-            Layout.fillWidth: true
-            height: 34
-            radius: previewRoot.host.r12
-            color: openBtnM.containsMouse ? previewRoot.host.accent : previewRoot.host.cAccent20
-            border.width: 1
-            border.color: previewRoot.host.accent
+            // Decorative side rivets
+            Rectangle { anchors.left: parent.left; anchors.leftMargin: 8; anchors.verticalCenter: parent.verticalCenter; width: 4; height: 4; color: "#C99955" }
+            Rectangle { anchors.right: parent.right; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter; width: 4; height: 4; color: "#C99955" }
 
             Text {
                 anchors.centerIn: parent
-                text: (previewRoot.curItem && previewRoot.curItem.isDir) ? "Open Folder  (Enter)" : "Open / Edit  (Enter)"
+                text: "Inspect Item"
                 textFormat: Text.PlainText
-                color: openBtnM.containsMouse ? previewRoot.host.cOnAccent : previewRoot.host.cText
+                renderType: Text.QtRendering
+                color: "#F5E9CE"
                 font.family: previewRoot.host.fontUi
-                font.pixelSize: previewRoot.host.fs12
+                font.pixelSize: 13
                 font.bold: true
             }
-            MouseArea {
-                id: openBtnM
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: previewRoot.host.activateItem(previewRoot.curItem)
-            }
         }
-    }
 
-    // --- 4 ленивые ветки превью ---
-    Component {
-        id: peekComp
-        ColumnLayout {
-            spacing: 8
-            Text {
-                visible: previewRoot.host.studioPeekLoading && !previewRoot.host.studioPeekData
-                Layout.alignment: Qt.AlignCenter
-                text: "Loading Studio Peek..."
-                textFormat: Text.PlainText
-                color: previewRoot.host.cTextDim
-                font.family: previewRoot.host.fontMono
-                font.pixelSize: previewRoot.host.fs11
+        // 2. Aged Parchment Ledger Body
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            border.width: 1
+            border.color: "#241309"
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: "#F4E9CE" }
+                GradientStop { position: 0.5; color: "#EFE0BE" }
+                GradientStop { position: 1.0; color: "#E3CDA1" }
             }
-            ColumnLayout {
-                visible: previewRoot.host.studioPeekData !== null
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                spacing: 6
 
-                Text {
+            // Inner decorative hairline border
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: 5
+                color: "transparent"
+                border.width: 1
+                border.color: "#C4A775"
+            }
+
+            // Empty hint if no item selected
+            Text {
+                visible: previewRoot.curItem === null
+                anchors.centerIn: parent
+                width: parent.width - 32
+                horizontalAlignment: Text.AlignHCenter
+                text: "Select a scroll or folder to inspect"
+                textFormat: Text.PlainText
+                renderType: Text.QtRendering
+                color: "#6E5032"
+                font.family: previewRoot.host.fontUi
+                font.pixelSize: 12
+                wrapMode: Text.WordWrap
+            }
+
+            ColumnLayout {
+                visible: previewRoot.curItem !== null
+                anchors.fill: parent
+                anchors.margins: 12
+                spacing: 10
+
+                // Framed Preview Mat
+                Rectangle {
                     Layout.fillWidth: true
-                    text: (previewRoot.host.studioPeekData && previewRoot.host.studioPeekData.title)
-                          ? previewRoot.host.studioPeekData.title : "Studio Peek"
-                    textFormat: Text.PlainText
-                    color: previewRoot.host.accent
-                    font.family: previewRoot.host.fontMono
-                    font.pixelSize: previewRoot.host.fs11
-                    font.bold: true
-                    elide: Text.ElideRight
-                }
-                Text {
-                    Layout.fillWidth: true
-                    visible: Boolean(previewRoot.host.studioPeekData && previewRoot.host.studioPeekData.summary)
-                    text: (previewRoot.host.studioPeekData && previewRoot.host.studioPeekData.summary) || ""
-                    textFormat: Text.PlainText
-                    color: previewRoot.host.cText
-                    font.family: previewRoot.host.fontUi
-                    font.pixelSize: previewRoot.host.fs11
-                    wrapMode: Text.Wrap
-                }
-                ScrollView {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
+                    Layout.preferredHeight: 168
+                    color: "#DFC89A"
+                    border.width: 2
+                    border.color: "#8C6130"
                     clip: true
-                    TextArea {
-                        readOnly: true
-                        selectByMouse: true
-                        textFormat: TextEdit.PlainText
-                        wrapMode: TextEdit.Wrap
-                        color: previewRoot.host.cTextDim
-                        font.family: previewRoot.host.fontMono
-                        font.pixelSize: previewRoot.host.fs10
-                        background: null
-                        text: {
-                            const d = previewRoot.host.studioPeekData
-                            if (!d) return ""
-                            if (typeof d.preview === "string" && d.preview !== "") return d.preview
-                            if (Array.isArray(d.lines)) return d.lines.join("\n")
-                            return ""
+
+                    Rectangle {
+                        anchors.fill: parent
+                        anchors.margins: 2
+                        color: "transparent"
+                        border.width: 1
+                        border.color: "#F7ECD5"
+                        opacity: 0.65
+                    }
+
+                    Loader {
+                        anchors.fill: parent
+                        anchors.margins: 8
+                        active: previewRoot.curItem !== null
+                        sourceComponent: {
+                            const m = previewRoot.previewMode;
+                            if (m === "image") return imageComp;
+                            if (m === "text") return textComp;
+                            return iconComp;
                         }
+                    }
+                }
+
+                // 2-Column Sepia Metadata Grid
+                GridLayout {
+                    Layout.fillWidth: true
+                    columns: 2
+                    columnSpacing: 8
+                    rowSpacing: 4
+
+                    MetaKey { text: "File:" }
+                    MetaVal { text: previewRoot.curItem ? previewRoot.curItem.name : "—"; bold: true }
+
+                    MetaKey { text: "Type:" }
+                    MetaVal { text: previewRoot.itemTypeLabel }
+
+                    MetaKey { text: "Size:" }
+                    MetaVal { text: previewRoot.curItem ? (previewRoot.curItem.isDir ? "Directory" : (previewRoot.curItem.sizeText || "0 B")) : "—" }
+
+                    MetaKey { text: "Rarity:" }
+                    MetaVal { text: previewRoot.itemRarity }
+
+                    MetaKey { text: "Modified:" }
+                    MetaVal { text: previewRoot.curItem ? previewRoot.host.formatMtime(previewRoot.curItem.mtime) : "—" }
+
+                    MetaKey { text: "Status:" }
+                    MetaVal { text: previewRoot.itemStatus }
+                }
+
+                Item { Layout.fillHeight: true }
+
+                // 4 Stacked Parchment-Bevel Action Buttons (exact screenshot layout!)
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+
+                    GuildInspectBtn {
+                        label: previewRoot.curItem && previewRoot.curItem.isDir
+                               ? "Open Folder"
+                               : (previewRoot.isEditable ? "Edit in Runeforge IDE" : "Open Scroll")
+                        iconGlyph: previewRoot.isEditable ? "\uf121" : "\uf15c"
+                        accentHighlight: previewRoot.isEditable
+                        onTriggered: previewRoot.host.activateItem(previewRoot.curItem)
+                    }
+
+                    GuildInspectBtn {
+                        label: "Duplicate / Copy"
+                        iconGlyph: "\uf0c5"
+                        onTriggered: previewRoot.host.copyOrCutTargets("copy")
+                    }
+
+                    GuildInspectBtn {
+                        label: "Rename (F2)"
+                        iconGlyph: "\uf044"
+                        onTriggered: previewRoot.host.startAction("rename")
+                    }
+
+                    GuildInspectBtn {
+                        label: "Incinerate (Delete)"
+                        iconGlyph: "\uf06d"
+                        iconColor: "#C84336"
+                        dangerHover: true
+                        onTriggered: previewRoot.host.startAction("trash")
                     }
                 }
             }
@@ -303,70 +240,128 @@ Rectangle {
             fillMode: Image.PreserveAspectFit
             asynchronous: true
             cache: true
-            mipmap: false
-            sourceSize.width: 560
-            sourceSize.height: 560
+            smooth: true
+            mipmap: true
+            sourceSize: Qt.size(480, 480)
         }
     }
 
     Component {
         id: textComp
-        Item {
-            Text {
-                visible: previewRoot.host.previewLoading
-                anchors.centerIn: parent
-                text: "Loading preview..."
-                textFormat: Text.PlainText
-                color: previewRoot.host.cTextDim
+        ScrollView {
+            clip: true
+            TextArea {
+                readOnly: true
+                selectByMouse: true
+                textFormat: TextEdit.PlainText
+                wrapMode: TextEdit.Wrap
+                color: "#2B190C"
                 font.family: previewRoot.host.fontMono
-                font.pixelSize: previewRoot.host.fs11
-            }
-            ScrollView {
-                anchors.fill: parent
-                visible: !previewRoot.host.previewLoading
-                clip: true
-                TextArea {
-                    readOnly: true
-                    selectByMouse: true
-                    textFormat: TextEdit.PlainText
-                    wrapMode: TextEdit.Wrap
-                    text: previewRoot.host.previewText
-                    color: previewRoot.host.cText
-                    font.family: previewRoot.host.fontMono
-                    font.pixelSize: previewRoot.host.fs10
-                    background: null
-                }
+                font.pixelSize: 10
+                background: null
+                text: previewRoot.host.previewText || ""
             }
         }
     }
 
     Component {
-        id: telemetryComp
-        Column {
-            anchors.centerIn: parent
-            width: parent ? parent.width - 16 : 240
-            spacing: 8
+        id: iconComp
+        Image {
+            source: previewRoot.host.guildIconFor(previewRoot.curItem)
+            fillMode: Image.PreserveAspectFit
+            asynchronous: true
+            cache: true
+            smooth: true
+            mipmap: true
+            sourceSize: Qt.size(192, 192)
+        }
+    }
+
+    component MetaKey: Text {
+        textFormat: Text.PlainText
+        renderType: Text.QtRendering
+        color: "#26160B"
+        font.family: previewRoot.host.fontUi
+        font.pixelSize: 11
+        font.bold: true
+        Layout.alignment: Qt.AlignTop
+    }
+
+    component MetaVal: Text {
+        property bool bold: false
+        Layout.fillWidth: true
+        textFormat: Text.PlainText
+        renderType: Text.QtRendering
+        color: bold ? "#26160B" : "#4E341C"
+        font.family: previewRoot.host.fontUi
+        font.pixelSize: 11
+        font.bold: bold
+        elide: Text.ElideRight
+    }
+
+    component GuildInspectBtn: Rectangle {
+        id: ib
+        property string label: ""
+        property string iconGlyph: ""
+        property color iconColor: "#5E4229"
+        property bool accentHighlight: false
+        property bool dangerHover: false
+        signal triggered()
+
+        Layout.fillWidth: true
+        Layout.preferredHeight: 30
+        color: ibMa.containsMouse
+               ? (ib.dangerHover ? "#F0CFC5" : (ib.accentHighlight ? "#E5C689" : "#F8EED8"))
+               : (ib.accentHighlight ? "#DEC18A" : "#EFE0BE")
+        border.width: 2
+        border.color: ibMa.containsMouse && ib.dangerHover
+                      ? "#9B2C24"
+                      : (ib.accentHighlight ? "#8C6130" : "#6E4920")
+
+        Rectangle {
+            anchors.top: parent.top
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.margins: 1
+            height: 1
+            color: "#FFF8E6"
+            opacity: 0.72
+        }
+
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: 10
+            anchors.rightMargin: 10
+            spacing: 7
+
             Text {
-                anchors.horizontalCenter: parent.horizontalCenter
-                text: previewRoot.host.iconFor(previewRoot.curItem)
+                text: ib.iconGlyph
                 textFormat: Text.PlainText
-                color: previewRoot.host.categoryColor(previewRoot.curItem)
+                renderType: Text.QtRendering
+                color: ibMa.containsMouse && ib.dangerHover ? "#9B2C24" : ib.iconColor
                 font.family: previewRoot.host.fontMono
-                font.pixelSize: 42
-                opacity: 0.85
+                font.pixelSize: 11
             }
+
             Text {
-                width: parent.width
-                horizontalAlignment: Text.AlignHCenter
-                text: previewRoot.curItem ? previewRoot.curItem.path : ""
+                Layout.fillWidth: true
+                text: ib.label
                 textFormat: Text.PlainText
-                color: previewRoot.host.cTextDim
-                font.family: previewRoot.host.fontMono
-                font.pixelSize: previewRoot.host.fs9
-                wrapMode: Text.WrapAnywhere
-                maximumLineCount: 4
-                elide: Text.ElideMiddle
+                renderType: Text.QtRendering
+                color: "#26160B"
+                font.family: previewRoot.host.fontUi
+                font.pixelSize: 11
+                font.bold: true
+                elide: Text.ElideRight
             }
+        }
+
+        MouseArea {
+            id: ibMa
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: ib.triggered()
         }
     }
 }

@@ -7,3 +7,4 @@ FileManagerPreview_UI 1.0 FileManagerPreview_UI.qml
 FileManagerSidebar_UI 1.0 FileManagerSidebar_UI.qml
 FileManagerTopBar_UI 1.0 FileManagerTopBar_UI.qml
 FileManagerTopIconPill_UI 1.0 FileManagerTopIconPill_UI.qml
+GuildFrame_UI 1.0 GuildFrame_UI.qml

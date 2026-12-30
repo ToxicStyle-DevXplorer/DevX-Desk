@@ -1,4 +1,10 @@
 pragma ComponentBehavior: Bound
+// =========================================================================
+// [UI] FILE MANAGER BOTTOM BAR — Dark Walnut Guild Archive Status Bar
+// Displays Selected item, Total Items / Folders, Connection status, plus
+// parchment input modes for New Folder, New Document, Rename & Incinerate.
+// Preserves `readonly property alias actionInput: actionInput` contract.
+// =========================================================================
 import QtQuick
 import QtQuick.Layouts
 
@@ -9,140 +15,212 @@ Rectangle {
     readonly property alias actionInput: actionInput
 
     Layout.fillWidth: true
-    height: 38
-    radius: host.r14
-    color: host.actionMode === "trash" ? host.cDanger15 : host.cSurf52
-    border.width: host.actionMode !== "" ? 2 : 1
-    border.color: host.actionMode === "trash" ? host.cDanger
-                : (host.actionMode !== "" ? host.accent : host.cText08)
-    Behavior on color { enabled: !bottomBarRoot.host.perfMode; ColorAnimation { duration: bottomBarRoot.host.dur(150) } }
-    Behavior on border.color { enabled: !bottomBarRoot.host.perfMode; ColorAnimation { duration: bottomBarRoot.host.dur(150) } }
+    Layout.preferredHeight: 30
+    color: host.actionMode === "trash" ? "#4F1A15" : "#331E11"
+    clip: true
 
-    // Режим статуса и подсказок
+    Rectangle {
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        height: 2
+        color: bottomBarRoot.host.actionMode === "trash" ? "#C84336" : "#7D582E"
+    }
+
+    // Normal Status Mode
     RowLayout {
         anchors.fill: parent
-        anchors.leftMargin: 14
-        anchors.rightMargin: 14
+        anchors.topMargin: 2
+        anchors.leftMargin: 12
+        anchors.rightMargin: 12
         visible: bottomBarRoot.host.actionMode === ""
-        spacing: 12
-
-        Text {
-            text: bottomBarRoot.host.filteredItems.length + " items" + (bottomBarRoot.host.selectedPaths.length > 0 ? ("  •  " + bottomBarRoot.host.selectedPaths.length + " marked") : "")
-            textFormat: Text.PlainText
-            color: bottomBarRoot.host.cText
-            font.family: bottomBarRoot.host.fontUi
-            font.pixelSize: bottomBarRoot.host.fs11
-            font.weight: Font.Medium
-        }
+        spacing: 10
 
         Text {
             visible: bottomBarRoot.host.statusError !== ""
+            Layout.fillWidth: true
             text: "\uf071  " + bottomBarRoot.host.statusError
             textFormat: Text.PlainText
-            color: bottomBarRoot.host.cDanger
+            renderType: Text.QtRendering
+            color: "#F8A59C"
             font.family: bottomBarRoot.host.fontUi
-            font.pixelSize: bottomBarRoot.host.fs11
+            font.pixelSize: 11
             font.bold: true
             elide: Text.ElideRight
-            Layout.fillWidth: true
         }
 
         Text {
             visible: bottomBarRoot.host.statusToast !== "" && bottomBarRoot.host.statusError === ""
+            Layout.fillWidth: true
             text: "\uf00c  " + bottomBarRoot.host.statusToast
             textFormat: Text.PlainText
-            color: bottomBarRoot.host.cSuccess
+            renderType: Text.QtRendering
+            color: "#9DE085"
             font.family: bottomBarRoot.host.fontUi
-            font.pixelSize: bottomBarRoot.host.fs11
+            font.pixelSize: 11
             font.bold: true
             elide: Text.ElideRight
-            Layout.fillWidth: true
         }
 
-        Item {
-            Layout.fillWidth: true
+        RowLayout {
             visible: bottomBarRoot.host.statusError === "" && bottomBarRoot.host.statusToast === ""
+            Layout.fillWidth: true
+            spacing: 12
+
+            Text {
+                text: {
+                    const marked = bottomBarRoot.host.selectedPaths.length;
+                    if (marked > 0) return "Selected " + marked + " items";
+                    const it = bottomBarRoot.host.selectedItem;
+                    if (!it) return "Selected 0 items";
+                    return it.isDir ? ("Selected 1 folder (" + it.name + ")") : ("Selected 1 item (" + (it.sizeText || "0 B") + ")");
+                }
+                textFormat: Text.PlainText
+                renderType: Text.QtRendering
+                color: "#EFE0BE"
+                font.family: bottomBarRoot.host.fontUi
+                font.pixelSize: 11
+                elide: Text.ElideRight
+            }
+
+            Text {
+                text: "|"
+                textFormat: Text.PlainText
+                renderType: Text.QtRendering
+                color: "#7D582E"
+                font.pixelSize: 11
+            }
+
+            Text {
+                text: "Total: " + bottomBarRoot.host.filteredItems.length + " Items, " + bottomBarRoot.host.folderCount() + " Folders"
+                textFormat: Text.PlainText
+                renderType: Text.QtRendering
+                color: "#D9C398"
+                font.family: bottomBarRoot.host.fontUi
+                font.pixelSize: 11
+            }
+
+            Text {
+                text: "|"
+                textFormat: Text.PlainText
+                renderType: Text.QtRendering
+                color: "#7D582E"
+                font.pixelSize: 11
+            }
+
+            Text {
+                Layout.fillWidth: true
+                text: "Connection: Runeforge Guild Archive (Connected)"
+                textFormat: Text.PlainText
+                renderType: Text.QtRendering
+                color: "#C9AD88"
+                font.family: bottomBarRoot.host.fontUi
+                font.pixelSize: 11
+                elide: Text.ElideRight
+            }
         }
 
         Text {
             visible: bottomBarRoot.host.statusError === "" && bottomBarRoot.host.statusToast === ""
-            text: "Space: Mark • Ctrl+C/X/V • Ctrl+Shift+C: Path • Ctrl+Shift+V: PasteSys • Ctrl+T/W: Tabs • Alt+←/→: Hist • F2 • Del"
+            text: "2× ЛКМ: Runeforge IDE"
             textFormat: Text.PlainText
-            color: bottomBarRoot.host.cTextDim
-            font.family: bottomBarRoot.host.fontUi
-            font.pixelSize: bottomBarRoot.host.fs10
-            elide: Text.ElideLeft
+            renderType: Text.QtRendering
+            color: "#F5C754"
+            font.family: bottomBarRoot.host.fontMono
+            font.pixelSize: 10
+            font.bold: true
         }
     }
 
-    // Режим ввода (mkdir / mkfile / rename)
+    // Input Mode (mkdir / mkfile / rename)
     RowLayout {
         anchors.fill: parent
-        anchors.leftMargin: 14
-        anchors.rightMargin: 14
+        anchors.topMargin: 2
+        anchors.leftMargin: 12
+        anchors.rightMargin: 12
         visible: bottomBarRoot.host.actionMode === "mkdir" || bottomBarRoot.host.actionMode === "mkfile" || bottomBarRoot.host.actionMode === "rename"
-        spacing: 10
+        spacing: 8
 
         Text {
-            text: bottomBarRoot.host.actionMode === "mkdir" ? "NEW FOLDER:"
-                : (bottomBarRoot.host.actionMode === "mkfile" ? "NEW FILE:" : "RENAME:")
+            text: bottomBarRoot.host.actionMode === "mkdir"
+                  ? "NEW FOLDER:"
+                  : (bottomBarRoot.host.actionMode === "mkfile" ? "NEW DOCUMENT:" : "RENAME:")
             textFormat: Text.PlainText
-            color: bottomBarRoot.host.accent
+            renderType: Text.QtRendering
+            color: "#F5C754"
             font.family: bottomBarRoot.host.fontUi
-            font.pixelSize: bottomBarRoot.host.fs11
+            font.pixelSize: 11
             font.bold: true
         }
-        TextInput {
-            id: actionInput
+
+        Rectangle {
             Layout.fillWidth: true
-            color: bottomBarRoot.host.cText
-            font.family: bottomBarRoot.host.fontUi
-            font.pixelSize: bottomBarRoot.host.fs12
-            selectionColor: bottomBarRoot.host.accent
-            selectedTextColor: bottomBarRoot.host.cOnAccent
-            selectByMouse: true
-            clip: true
-            Keys.onReturnPressed: bottomBarRoot.host.commitAction()
-            Keys.onEnterPressed: bottomBarRoot.host.commitAction()
-            Keys.onEscapePressed: {
-                bottomBarRoot.host.actionMode = ""
-                if (bottomBarRoot.keyFocusTarget) bottomBarRoot.keyFocusTarget.forceActiveFocus()
+            Layout.preferredHeight: 22
+            color: "#F3E7CC"
+            border.width: 1
+            border.color: "#C99955"
+
+            TextInput {
+                id: actionInput
+                anchors.fill: parent
+                anchors.leftMargin: 6
+                anchors.rightMargin: 6
+                verticalAlignment: TextInput.AlignVCenter
+                color: "#26160B"
+                font.family: bottomBarRoot.host.fontUi
+                font.pixelSize: 11
+                selectionColor: "#C99955"
+                selectedTextColor: "#26160B"
+                selectByMouse: true
+                clip: true
+                renderType: Text.QtRendering
+                Keys.onReturnPressed: bottomBarRoot.host.commitAction()
+                Keys.onEnterPressed: bottomBarRoot.host.commitAction()
+                Keys.onEscapePressed: {
+                    bottomBarRoot.host.actionMode = "";
+                    if (bottomBarRoot.keyFocusTarget) bottomBarRoot.keyFocusTarget.forceActiveFocus();
+                }
             }
         }
+
         Text {
             text: "Enter — OK  |  Esc — Cancel"
             textFormat: Text.PlainText
-            color: bottomBarRoot.host.cTextDim
+            renderType: Text.QtRendering
+            color: "#D9C398"
             font.family: bottomBarRoot.host.fontUi
-            font.pixelSize: bottomBarRoot.host.fs10
+            font.pixelSize: 10
         }
     }
 
-    // Режим подтверждения Trash
+    // Incinerate / Trash Confirm Mode
     RowLayout {
         anchors.fill: parent
-        anchors.leftMargin: 14
-        anchors.rightMargin: 14
+        anchors.topMargin: 2
+        anchors.leftMargin: 12
+        anchors.rightMargin: 12
         visible: bottomBarRoot.host.actionMode === "trash"
         spacing: 10
 
         Text {
-            text: "\uf1f8"
+            text: "\uf06d"
             textFormat: Text.PlainText
-            color: bottomBarRoot.host.cDanger
+            renderType: Text.QtRendering
+            color: "#FF8A7A"
             font.family: bottomBarRoot.host.fontMono
-            font.pixelSize: bottomBarRoot.host.fs13
+            font.pixelSize: 12
         }
         Text {
             Layout.fillWidth: true
             text: bottomBarRoot.host.selectedPaths.length > 0
-                  ? ("Move " + bottomBarRoot.host.selectedPaths.length + " marked item(s) to Trash?  (Enter — Confirm, Esc — Cancel)")
-                  : ("Move '" + (bottomBarRoot.host.selectedItem ? bottomBarRoot.host.selectedItem.name : "") + "' to Trash?  (Enter — Confirm, Esc — Cancel)")
+                  ? ("Incinerate " + bottomBarRoot.host.selectedPaths.length + " marked item(s)? (Enter — Confirm, Esc — Cancel)")
+                  : ("Incinerate '" + (bottomBarRoot.host.selectedItem ? bottomBarRoot.host.selectedItem.name : "") + "'? (Enter — Confirm, Esc — Cancel)")
             textFormat: Text.PlainText
-            color: bottomBarRoot.host.cText
+            renderType: Text.QtRendering
+            color: "#F9E6C8"
             font.family: bottomBarRoot.host.fontUi
-            font.pixelSize: bottomBarRoot.host.fs12
-            font.weight: Font.Medium
+            font.pixelSize: 11
+            font.bold: true
             elide: Text.ElideRight
         }
     }

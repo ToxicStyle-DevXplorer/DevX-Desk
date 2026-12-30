@@ -39,7 +39,7 @@ Item {
     readonly property var _reBlockMath: /\$\$([\s\S]*?)\$\$/g
 
     readonly property int monoSize: Math.max(9, Math.min(28, Math.round(EditorService.fontSize)))
-    readonly property int gutterW: Math.max(44, String(totalLines).length * Math.round(monoSize * 0.68) + 22)
+    readonly property int gutterW: Math.max(58, String(totalLines).length * Math.round(monoSize * 0.72) + 32)
     readonly property real approxLineH: Math.max(16, Math.round(codeEdit.font.pixelSize * 1.42))
 
     Timer {
@@ -574,22 +574,33 @@ Item {
         easing.type: Easing.OutCubic
     }
 
-    // --- Line Number Gutter (viewport-virtualized + single GPU Translate!) ---
+        // Line Number Gutter (viewport-virtualized + single GPU Translate!)
     Rectangle {
         id: gutterBg
         anchors.left: parent.left
         anchors.top: parent.top
         anchors.bottom: parent.bottom
         width: canvasRoot.gutterW
-        color: canvasRoot.editor.cGutterBg
+        color: "#101924"
         clip: true
+        z: 5
 
+        // Blueprint minor grid inside gutter
         Rectangle {
             anchors.right: parent.right
             anchors.top: parent.top
             anchors.bottom: parent.bottom
-            width: 1
-            color: canvasRoot.editor.cBorder
+            width: 2
+            color: "#23374C"
+        }
+
+        // Subtle left inset shadow
+        Rectangle {
+            anchors.left: parent.left
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            width: 3
+            color: "#0A111A"
         }
 
         // Fixed delegate pool shifted by one GPU Translate (0 per-pixel delegate y recalculations)
@@ -610,25 +621,93 @@ Item {
 
             Repeater {
                 model: gutterPool.poolCount
-                delegate: Text {
+                delegate: Item {
+                    id: gutterRow
                     required property int index
                     readonly property int lineNum: gutterPool.firstVis + index + 1
                     readonly property bool isCur: lineNum === canvasRoot.cursorLine
                     visible: lineNum <= canvasRoot.totalLines
-                    x: 4
+                    x: 0
                     y: Math.round(index * gutterPool.lh)
-                    width: gutterBg.width - 14
+                    width: gutterBg.width
                     height: Math.round(gutterPool.lh)
-                    verticalAlignment: Text.AlignVCenter
-                    horizontalAlignment: Text.AlignRight
-                    text: String(lineNum)
-                    textFormat: Text.PlainText
-                    color: isCur ? canvasRoot.editor.cAccent : canvasRoot.editor.cTextDim
-                    opacity: isCur ? 1.0 : 0.56
-                    font.family: EditorService.fontFamily
-                    font.pixelSize: gutterPool.gutterFontPx
-                    font.bold: isCur
+
+                    // Glowing golden pixel 4-point star next to active line (matches line 18!)
+                    Text {
+                        visible: gutterRow.isCur
+                        anchors.left: parent.left
+                        anchors.leftMargin: 5
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "✦"
+                        textFormat: Text.PlainText
+                        renderType: Text.QtRendering
+                        color: "#FFE08A"
+                        font.family: Theme.uiFontMono
+                        font.pixelSize: 12
+                        font.bold: true
+                    }
+
+                    Text {
+                        anchors.right: parent.right
+                        anchors.rightMargin: 11
+                        anchors.verticalCenter: parent.verticalCenter
+                        horizontalAlignment: Text.AlignRight
+                        text: gutterRow.lineNum < 10 ? ("0" + gutterRow.lineNum) : String(gutterRow.lineNum)
+                        textFormat: Text.PlainText
+                        renderType: Text.QtRendering
+                        color: gutterRow.isCur ? "#FFE08A" : "#5B7490"
+                        opacity: gutterRow.isCur ? 1.0 : 0.85
+                        font.family: EditorService.fontFamily
+                        font.pixelSize: gutterPool.gutterFontPx
+                        font.bold: gutterRow.isCur
+                    }
                 }
+            }
+        }
+    }
+
+    // --- Deep Blueprint Background Grid behind Flickable ---
+    Rectangle {
+        id: blueprintBg
+        anchors.left: gutterBg.right
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        color: "#131D29"
+        z: 0
+
+        Canvas {
+            id: blueprintGridCanvas
+            anchors.fill: parent
+            renderStrategy: Canvas.Cooperative
+            Component.onCompleted: requestPaint()
+            onWidthChanged: requestPaint()
+            onHeightChanged: requestPaint()
+
+            onPaint: {
+                if (width <= 0 || height <= 0) return;
+                const ctx = getContext("2d");
+                if (!ctx) return;
+                ctx.imageSmoothingEnabled = false;
+                ctx.clearRect(0, 0, width, height);
+
+                const W = Math.round(width);
+                const H = Math.round(height);
+
+                // Minor 16px blueprint grid
+                ctx.fillStyle = "#1B2A3A";
+                for (let x = 0; x < W; x += 16) ctx.fillRect(x, 0, 1, H);
+                for (let y = 0; y < H; y += 16) ctx.fillRect(0, y, W, 1);
+
+                // Major 64px blueprint grid
+                ctx.fillStyle = "#22364A";
+                for (let x = 0; x < W; x += 64) ctx.fillRect(x, 0, 1, H);
+                for (let y = 0; y < H; y += 64) ctx.fillRect(0, y, W, 1);
+
+                // Subtle top & bottom inner recessed shadow
+                ctx.fillStyle = "rgba(8, 12, 18, 0.45)";
+                ctx.fillRect(0, 0, W, 3);
+                ctx.fillRect(0, H - 3, W, 3);
             }
         }
     }
@@ -640,6 +719,7 @@ Item {
         anchors.right: parent.right
         anchors.top: parent.top
         anchors.bottom: parent.bottom
+        z: 2
         clip: true
         pixelAligned: true
         interactive: contentHeight > height || (!EditorService.wordWrap && contentWidth > width)
@@ -647,8 +727,36 @@ Item {
         contentWidth: EditorService.wordWrap ? width : Math.max(width, codeEdit.implicitWidth + 44)
         contentHeight: Math.max(height, codeEdit.paintedHeight + 48)
 
-        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
-        ScrollBar.horizontal: ScrollBar { policy: EditorService.wordWrap ? ScrollBar.AlwaysOff : ScrollBar.AsNeeded }
+        ScrollBar.vertical: ScrollBar {
+            id: vScroll
+            policy: ScrollBar.AsNeeded
+            contentItem: Rectangle {
+                implicitWidth: 6
+                radius: 1
+                color: vScroll.pressed ? "#F5C754" : "#8C6130"
+                border.width: 1
+                border.color: "#1E120A"
+            }
+            background: Rectangle {
+                implicitWidth: 8
+                color: "#0D151F"
+            }
+        }
+        ScrollBar.horizontal: ScrollBar {
+            id: hScroll
+            policy: EditorService.wordWrap ? ScrollBar.AlwaysOff : ScrollBar.AsNeeded
+            contentItem: Rectangle {
+                implicitHeight: 6
+                radius: 1
+                color: hScroll.pressed ? "#F5C754" : "#8C6130"
+                border.width: 1
+                border.color: "#1E120A"
+            }
+            background: Rectangle {
+                implicitHeight: 8
+                color: "#0D151F"
+            }
+        }
 
         onContentYChanged: {
             if (!canvasRoot._syncingFromBuffer) {
@@ -656,40 +764,60 @@ Item {
             }
         }
 
-        // Soft Active Line Highlight (GPU Translate)
+        // Warm Golden Active Line Highlight Bar (GPU Translate)
         Rectangle {
             visible: codeEdit.length > 0 || codeEdit.activeFocus
             x: 0
             y: 0
             width: Math.max(flick.width, flick.contentWidth)
             height: Math.max(16, Math.round(codeEdit.cursorRectangle.height))
-            color: canvasRoot.editor.cActiveLineBg
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0.0; color: "#42D9A040" }
+                GradientStop { position: 0.45; color: "#26D9A040" }
+                GradientStop { position: 1.0; color: "#0CD9A040" }
+            }
             transform: Translate {
                 y: Math.round(12 + codeEdit.cursorRectangle.y)
             }
 
-            // Left accent tick for Tactical HUD / DevX styles
+            // Crisp top/bottom hairline golden glow on active line
             Rectangle {
-                visible: EditorService.stylePreset === "hud" || EditorService.stylePreset === "devx"
+                anchors.top: parent.top
+                anchors.left: parent.left
+                anchors.right: parent.right
+                height: 1
+                color: "#55F5C754"
+            }
+            Rectangle {
+                anchors.bottom: parent.bottom
+                anchors.left: parent.left
+                anchors.right: parent.right
+                height: 1
+                color: "#38F5C754"
+            }
+
+            // Left solid gold accent bar
+            Rectangle {
                 anchors.left: parent.left
                 anchors.top: parent.top
                 anchors.bottom: parent.bottom
-                width: 2
-                color: canvasRoot.editor.cAccent
-                opacity: 0.85
+                width: 3
+                color: "#F5C754"
             }
         }
 
         TextEdit {
             id: codeEdit
-            x: 12
+            x: 14
             y: 12
             width: EditorService.wordWrap ? Math.max(120, flick.width - 28) : Math.max(flick.width - 28, implicitWidth + 32)
             height: Math.max(flick.height - 24, paintedHeight + 24)
             textFormat: TextEdit.PlainText
-            color: canvasRoot.editor.cText
-            selectionColor: canvasRoot.editor.cSelection
-            selectedTextColor: canvasRoot.editor.cText
+            renderType: Text.QtRendering
+            color: "#E4DFD3"
+            selectionColor: "#4CE8B84B"
+            selectedTextColor: "#FFF2D0"
             selectByMouse: true
             persistentSelection: true
             wrapMode: EditorService.wordWrap ? TextEdit.WrapAtWordBoundaryOrAnywhere : TextEdit.NoWrap
@@ -791,10 +919,10 @@ Item {
         opacity: blk !== null ? 1.0 : 0.0
         height: 28
         width: Math.round(ctxPillRow.implicitWidth + 18)
-        radius: canvasRoot.editor.rSmall
-        color: ctxPillM.containsMouse ? canvasRoot.editor.cAccent : canvasRoot.editor.cBarBg
-        border.width: 1
-        border.color: canvasRoot.editor.cAccent
+        radius: 2
+        color: ctxPillM.containsMouse ? "#694624" : "#382012"
+        border.width: 2
+        border.color: ctxPillM.containsMouse ? "#FFE08A" : "#C99955"
 
         Behavior on opacity { enabled: !Theme.uiPerfMode; NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
         Behavior on color { enabled: !Theme.uiPerfMode; ColorAnimation { duration: 110 } }
@@ -807,7 +935,8 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 text: studioContextPill.blk ? (studioContextPill.blk.icon || "\uf08e") : ""
                 textFormat: Text.PlainText
-                color: ctxPillM.containsMouse ? Theme.uiOnAccent : canvasRoot.editor.cAccent
+                renderType: Text.QtRendering
+                color: ctxPillM.containsMouse ? "#FFE08A" : "#F5C754"
                 font.family: Theme.uiFontMono
                 font.pixelSize: 11
             }
@@ -815,10 +944,11 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 text: studioContextPill.blk ? (studioContextPill.blk.label || "") : ""
                 textFormat: Text.PlainText
-                color: ctxPillM.containsMouse ? Theme.uiOnAccent : canvasRoot.editor.cText
-                font.family: Theme.uiFontDisplay
-                font.pixelSize: 11
-                font.weight: Font.DemiBold
+                renderType: Text.QtRendering
+                color: "#FFF2D0"
+                font.family: canvasRoot.editor.forgeFont
+                font.pixelSize: 10
+                font.bold: true
             }
         }
 
@@ -886,7 +1016,7 @@ Item {
     Binding {
         target: syntaxLoader.item
         property: "isDark"
-        value: canvasRoot.editor.isDark
+        value: true
         when: canvasRoot._syntaxReady
     }
 

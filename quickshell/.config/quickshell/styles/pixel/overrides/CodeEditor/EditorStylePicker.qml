@@ -1,5 +1,6 @@
+pragma ComponentBehavior: Bound
 // =========================================================================
-// [UI] EDITOR STYLE PICKER — Shell Presets, Syntax Themes, Language & Fonts
+// [UI] EDITOR STYLE PICKER — Runeforge Oak & Brass Theme/Font Picker
 // =========================================================================
 import QtQuick
 import QtQuick.Layouts
@@ -27,10 +28,10 @@ Rectangle {
     visible: editor.stylePickerOpen
     width: 348
     height: Math.round(Math.min(parent ? parent.height - 96 : 560, pickerCol.implicitHeight + 28))
-    radius: editor.rOuter
-    color: editor.cPickerBg
-    border.width: 1.5
-    border.color: editor.cAccentBorder65
+    radius: 2
+    color: "#26170E"
+    border.width: 2
+    border.color: "#C99955"
     z: 80
 
     // Top accent hairline
@@ -67,6 +68,7 @@ Rectangle {
                     Layout.fillWidth: true
                     text: "Стиль и подсветка"
                     textFormat: Text.PlainText
+                    renderType: Text.QtRendering
                     color: pickerRoot.editor.cText
                     font.family: Theme.uiFontDisplay
                     font.pixelSize: 13
@@ -75,7 +77,8 @@ Rectangle {
                 Text {
                     text: "×"
                     textFormat: Text.PlainText
-                    color: closePickM.containsMouse ? Theme.uiDanger : pickerRoot.editor.cTextDim
+                    renderType: Text.QtRendering
+                    color: closePickM.containsMouse ? "#E85D5D" : pickerRoot.editor.cTextDim
                     font.family: Theme.uiFontMono
                     font.pixelSize: 14
                     font.bold: true
@@ -118,7 +121,7 @@ Rectangle {
                             Layout.preferredHeight: 44
                             radius: pickerRoot.editor.rSmall
                             color: isSel ? pickerRoot.editor.cAccentBg20 : pickerRoot.editor.cTextHover05
-                            border.width: isSel ? 1.5 : 1
+                            border.width: isSel ? 2 : 1
                             border.color: isSel ? pickerRoot.editor.cAccent : pickerRoot.editor.cBorder
 
                             Column {
@@ -132,6 +135,7 @@ Rectangle {
                                     width: parent.width
                                     text: pCard.modelData.name
                                     textFormat: Text.PlainText
+                                    renderType: Text.QtRendering
                                     color: pCard.isSel ? pickerRoot.editor.cAccent : pickerRoot.editor.cText
                                     font.family: Theme.uiFontDisplay
                                     font.pixelSize: 11
@@ -142,6 +146,7 @@ Rectangle {
                                     width: parent.width
                                     text: pCard.modelData.sub
                                     textFormat: Text.PlainText
+                                    renderType: Text.QtRendering
                                     color: pickerRoot.editor.cTextDim
                                     font.family: Theme.uiFontDisplay
                                     font.pixelSize: 9

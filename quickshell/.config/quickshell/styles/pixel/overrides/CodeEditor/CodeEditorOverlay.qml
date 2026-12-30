@@ -1,17 +1,16 @@
+pragma ComponentBehavior: Bound
 // =========================================================================
-// [Core] DEVX CODE EDITOR OVERLAY — Surgical Micro-Editor (Morphing Window)
-// - Seamless morph from FileManager (exact sourceRect -> expanded target) & back
-// - 3 animated size modes: compact | expanded | max (preserves cursor & scroll)
-// - 5 shell visual presets + optional KDE SyntaxHighlighter + Drag & Drop
-// - Inline guards: external change, read-only pkexec tee, dirty close, binary/large card
+// [Core] RUNEFORGE IDE OVERLAY — Pixel Concept Override for CodeEditor
+// Dwarven Brass · Oak Wood · Crimson Explorer · Blueprint Grid · Parchment
+// Preserves 100% of DevX CodeEditor functionality & morphing window UX.
 // =========================================================================
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
+import Quickshell.Io
 import Quickshell.Wayland
 import "../../../../theme"
 import "../../../../services"
-import "../../../../components/Shared"
 
 PanelWindow {
     id: editorWin
@@ -36,10 +35,15 @@ PanelWindow {
         item: editorFrame
     }
 
-    // --- UI Popups & Inline Banner State ---
+    // --- UI Popups, Panels & Inline Banner State ---
     property bool stylePickerOpen: false
     property bool _stylePickerLoadedOnce: false
     onStylePickerOpenChanged: if (stylePickerOpen) _stylePickerLoadedOnce = true
+    property bool showLeftPanel: true
+    property bool showRightPanel: true
+    readonly property bool effectiveLeftPanel: showLeftPanel && frameW >= 680
+    readonly property bool effectiveRightPanel: showRightPanel && EditorService.sizeMode !== "compact" && frameW >= 900
+    readonly property string forgeFont: Theme.uiFontMono
     property bool searchOpen: false
     property bool gotoOpen: false
     property string searchQuery: ""
@@ -53,6 +57,63 @@ PanelWindow {
     property var archiveSyncTab: null
     property bool dropActive: false
 
+    // --- Project Tree, Git Graph, TODOs & Forge Heat Telemetry ---
+    property string projectRoot: ""
+    property string _lastScannedDir: ""
+    property string gitBranch: ""
+    property var gitCommits: []
+    property var treeItems: []
+    property var todoItems: []
+    property string forgeHeatText: "1420°C"
+
+    readonly property string _projectScanPy: "import json,os,subprocess,sys\n" +
+        "start=sys.argv[1] if len(sys.argv)>1 else ''\n" +
+        "if not start or not os.path.isdir(start):\n" +
+        "    print(json.dumps({'rootDir':'','branch':'','commits':[],'tree':[]})); raise SystemExit(0)\n" +
+        "root=os.path.abspath(start)\n" +
+        "branch=''\n" +
+        "commits=[]\n" +
+        "try:\n" +
+        "    r=subprocess.run(['git','-C',root,'rev-parse','--show-toplevel'],capture_output=True,text=True,timeout=2)\n" +
+        "    if r.returncode==0 and r.stdout.strip(): root=r.stdout.strip()\n" +
+        "except Exception: pass\n" +
+        "try:\n" +
+        "    b=subprocess.run(['git','-C',root,'rev-parse','--abbrev-ref','HEAD'],capture_output=True,text=True,timeout=2)\n" +
+        "    if b.returncode==0: branch=b.stdout.strip()\n" +
+        "except Exception: pass\n" +
+        "try:\n" +
+        "    lg=subprocess.run(['git','-C',root,'log','-n','6','--pretty=format:%h%x1f%D%x1f%s%x1f%P'],capture_output=True,text=True,timeout=2)\n" +
+        "    if lg.returncode==0:\n" +
+        "        for i,line in enumerate(lg.stdout.splitlines()):\n" +
+        "            ps=line.split('\\x1f')\n" +
+        "            if len(ps)>=4:\n" +
+        "                h,refs,subj,par=ps[0],ps[1],ps[2],ps[3]\n" +
+        "                is_merge=(' ' in par.strip())\n" +
+        "                short_ref=refs.split(',')[0].replace('HEAD -> ','').strip() if refs else ''\n" +
+        "                commits.append({'hash':h,'refs':short_ref,'subject':subj[:42],'isMerge':is_merge,'lane':1 if (not is_merge and i==1 and short_ref and short_ref!=branch) else 0})\n" +
+        "except Exception: pass\n" +
+        "skip={'.git','node_modules','__pycache__','.cache','target','build','dist','.venv','venv'}\n" +
+        "tree=[]\n" +
+        "q=[(root,0)]\n" +
+        "while q and len(tree)<240:\n" +
+        "    d,depth=q.pop(0)\n" +
+        "    if depth>2: continue\n" +
+        "    try:\n" +
+        "        with os.scandir(d) as it:\n" +
+        "            ents=[]\n" +
+        "            for e in it:\n" +
+        "                nm=e.name\n" +
+        "                if nm in skip or (nm.startswith('.') and depth>0 and nm not in ('.env','.gitignore')): continue\n" +
+        "                ents.append((not e.is_dir(follow_symlinks=False),nm.lower(),e.path,nm,e.is_dir(follow_symlinks=False)))\n" +
+        "                if len(ents)>=120: break\n" +
+        "            ents.sort()\n" +
+        "    except Exception: continue\n" +
+        "    for _,_,ep,nm,isd in ents:\n" +
+        "        if len(tree)>=240: break\n" +
+        "        tree.append({'path':ep,'name':nm,'isDir':isd,'depth':depth,'parentPath':d})\n" +
+        "        if isd and depth<2: q.append((ep,depth+1))\n" +
+        "print(json.dumps({'rootDir':root,'branch':branch,'commits':commits,'tree':tree}))\n"
+
     // --- Cached Service / Perf State ---
     readonly property var actTab: EditorService.activeTab
     readonly property bool fastPerf: Theme.uiPerfMode
@@ -61,7 +122,7 @@ PanelWindow {
     readonly property bool showGuardCard: actTab !== null && actTab.blockedReason !== ""
     readonly property bool showEmptyState: actTab === null
 
-    // --- Visual Style Preset Tokens (synchronized with Theme + per-component override) ---
+    // --- Runeforge Palette Tokens (brass, dark oak, parchment, blueprint) ---
     property var sty: Theme.resolveStyle("code-editor")
     Connections {
         target: Theme
@@ -70,55 +131,17 @@ PanelWindow {
         }
     }
     readonly property string preset: EditorService.stylePreset
-    readonly property bool isDark: (preset === "oled" || preset === "hud") ? true : sty.isDark
-    readonly property color cAccent: sty.accent
-    readonly property color cText: {
-        if (preset === "oled") return "#F4F4F7";
-        if (preset === "hud") return "#E8ECF5";
-        if (preset === "soft") return isDark ? "#DCDFE8" : "#22242C";
-        return sty.text;
-    }
-    readonly property color cTextDim: {
-        if (preset === "oled") return "#8A8D9A";
-        if (preset === "hud") return "#7D889E";
-        if (preset === "soft") return isDark ? "#8E94A6" : "#646878";
-        return sty.textDim;
-    }
-    readonly property color cBg: {
-        if (preset === "oled") return "#000000";
-        if (preset === "hud") return Qt.alpha("#090B10", 0.96);
-        if (preset === "glass") return Qt.alpha(sty.bg, isDark ? 0.72 : 0.76);
-        if (preset === "soft") return isDark ? "#191B22" : "#EFECE6";
-        return Qt.alpha(sty.bg, Math.max(0.90, sty.alpha));
-    }
-    readonly property color cBarBg: {
-        if (preset === "oled") return "#070709";
-        if (preset === "hud") return Qt.alpha("#0E1118", 0.98);
-        if (preset === "glass") return Qt.alpha(sty.card, isDark ? 0.62 : 0.70);
-        if (preset === "soft") return isDark ? "#1F222B" : "#E6E2DA";
-        return Qt.alpha(sty.card, Math.max(0.92, sty.alpha));
-    }
-    readonly property color cGutterBg: {
-        if (preset === "oled") return "#040406";
-        if (preset === "hud") return Qt.alpha("#0B0D14", 0.95);
-        if (preset === "glass") return Qt.alpha(sty.card, isDark ? 0.36 : 0.42);
-        if (preset === "soft") return isDark ? "#16181F" : "#E9E5DD";
-        return Qt.alpha(sty.card, isDark ? 0.55 : 0.65);
-    }
-    readonly property color cBorder: {
-        if (preset === "oled") return Qt.rgba(1, 1, 1, 0.14);
-        if (preset === "hud") return Qt.alpha(sty.accent, 0.45);
-        if (preset === "glass") return Qt.alpha(cText, isDark ? 0.16 : 0.14);
-        if (preset === "soft") return Qt.alpha(cText, 0.11);
-        return sty.border;
-    }
-    readonly property color cActiveLineBg: {
-        if (preset === "hud") return Qt.alpha(sty.accent, 0.13);
-        if (preset === "oled") return Qt.rgba(1, 1, 1, 0.055);
-        return Qt.alpha(sty.accent, isDark ? 0.08 : 0.07);
-    }
-    readonly property int rOuter: preset === "hud" ? 4 : (preset === "oled" ? 10 : sty.radOuter)
-    readonly property int rSmall: preset === "hud" ? 3 : Math.max(4, sty.rad(7))
+    readonly property bool isDark: true
+    readonly property color cAccent: "#F5C754"
+    readonly property color cText: "#FFF2D0"
+    readonly property color cTextDim: "#C9AD88"
+    readonly property color cBg: "#2B190E"
+    readonly property color cBarBg: "#382012"
+    readonly property color cGutterBg: "#101924"
+    readonly property color cBorder: "#9B6E36"
+    readonly property color cActiveLineBg: "#2D2A1E"
+    readonly property int rOuter: 0
+    readonly property int rSmall: 2
 
     // --- Cached Alpha Colors (shared across all 5 editor files; 0 per-delegate Qt.alpha) ---
     readonly property color cShadow: isDark ? Qt.rgba(0, 0, 0, 0.56) : Qt.alpha(sty.text, 0.14)
@@ -144,7 +167,7 @@ PanelWindow {
     readonly property color cTextHover07: Qt.alpha(cText, 0.07)
     readonly property color cTextHover10: Qt.alpha(cText, 0.10)
     readonly property color cTextHover14: Qt.alpha(cText, 0.14)
-    readonly property color cPickerBg: isDark ? Qt.alpha("#0C0D12", 0.98) : Qt.alpha(Theme.uiBg, 0.98)
+    readonly property color cPickerBg: "#26170E"
 
     // --- Target Geometry Calculation (clamped safely away from Bar & Dock) ---
     readonly property real sw: Math.max(640, editorWin.width > 0 ? editorWin.width : (screen ? screen.width : 1920))
@@ -351,6 +374,129 @@ PanelWindow {
         Qt.callLater(() => editorWin.gotoFocusRequested(String(editorCanvas.cursorLine)));
     }
 
+    function jumpToLine(lineNum: int): void {
+        editorCanvas.gotoLine(lineNum);
+    }
+
+    function focusCanvas(): void {
+        editorCanvas.focusEdit();
+    }
+
+    function dirForActiveContext(): string {
+        const t = EditorService.activeTab;
+        if (t && t.path && String(t.path).length > 0) {
+            const p = String(t.path);
+            const sl = p.lastIndexOf("/");
+            if (sl > 0) return p.slice(0, sl);
+        }
+        if (EditorService.returnDir && EditorService.returnDir !== "") return EditorService.returnDir;
+        if (EditorService.recentFiles && EditorService.recentFiles.length > 0) {
+            const rp = String(EditorService.recentFiles[0].path || "");
+            const sl = rp.lastIndexOf("/");
+            if (sl > 0) return rp.slice(0, sl);
+        }
+        return "";
+    }
+
+    function isInsideDir(p: string, root: string): bool {
+        if (!p || !root) return false;
+        if (p === root) return true;
+        return p.startsWith(root === "/" ? "/" : root + "/");
+    }
+
+    property int _scanSeq: 0
+
+    function scanProjectDir(dirPath: string, force: bool): void {
+        if (!EditorService.visible) return;
+        const d = String(dirPath || "").trim();
+        if (d === "") return;
+        if (!force && d === _lastScannedDir && treeItems.length > 0) return;
+        _lastScannedDir = d;
+        _scanSeq = _scanSeq + 1;
+        projectScanProc.activeSeq = _scanSeq;
+        if (projectScanProc.running) projectScanProc.running = false;
+        projectScanProc.command = ["python3", "-c", _projectScanPy, d];
+        projectScanProc.running = true;
+    }
+
+    function rescanProjectTree(): void {
+        const d = projectRoot !== "" ? projectRoot : dirForActiveContext();
+        if (d !== "") scanProjectDir(d, true);
+    }
+
+    function navigateProjectUp(): void {
+        const cur = projectRoot !== "" ? projectRoot : dirForActiveContext();
+        if (!cur) return;
+        const sl = cur.replace(/\/+$/, "").lastIndexOf("/");
+        if (sl <= 0) return;
+        scanProjectDir(cur.slice(0, sl), true);
+    }
+
+    function extractTodosFromActive(): void {
+        const t = EditorService.activeTab;
+        if (!t || t.blockedReason !== "" || !t.content) {
+            if (todoItems.length > 0) todoItems = [];
+            return;
+        }
+        const txt = String(t.content);
+        if (txt.indexOf("TODO") === -1 && txt.indexOf("FIXME") === -1) {
+            if (todoItems.length > 0) todoItems = [];
+            return;
+        }
+        const lines = txt.split("\n");
+        const out = [];
+        const re = /\b(TODO|FIXME)\b[:\s-]*(.*)$/;
+        for (let i = 0; i < lines.length && out.length < 6; i++) {
+            const m = re.exec(lines[i]);
+            if (m) {
+                const body = (m[2] || "").trim().slice(0, 64);
+                out.push({ line: i + 1, text: body !== "" ? (m[1] + " " + body) : m[1] });
+            }
+        }
+        todoItems = out;
+    }
+
+    Process {
+        id: projectScanProc
+        property int activeSeq: 0
+        stdout: StdioCollector {
+            onStreamFinished: {
+                if (projectScanProc.activeSeq !== editorWin._scanSeq) return;
+                const raw = (text || "").trim();
+                if (!raw) return;
+                try {
+                    const data = JSON.parse(raw);
+                    editorWin.gitBranch = String(data.branch || "");
+                    editorWin.gitCommits = Array.isArray(data.commits) ? data.commits : [];
+                    // Update treeItems before projectRoot so ForgeExplorer expands the new project's folders
+                    editorWin.treeItems = Array.isArray(data.tree) ? data.tree : [];
+                    if (data.rootDir) editorWin.projectRoot = String(data.rootDir);
+                } catch (e) {}
+            }
+        }
+    }
+
+    FileView {
+        id: heatFile
+        path: EditorService.visible ? "/sys/class/thermal/thermal_zone0/temp" : ""
+        blockLoading: false
+        onLoaded: {
+            const raw = parseInt((text() || "").trim());
+            if (!isNaN(raw) && raw > 1000 && raw < 150000) {
+                editorWin.forgeHeatText = Math.round(raw / 1000) + "°C";
+            }
+        }
+        onLoadFailed: editorWin.forgeHeatText = "--°C"
+    }
+
+    Timer {
+        id: heatTimer
+        interval: 5000
+        repeat: true
+        running: EditorService.visible
+        onTriggered: heatFile.reload()
+    }
+
     // Unified global shortcut handler (Latin + Cyrillic layout) used by both editorKeyScope and codeEdit
     function handleGlobalShortcut(ev: var): bool {
         const ctrl = Boolean(ev.modifiers & Qt.ControlModifier);
@@ -474,9 +620,28 @@ PanelWindow {
             editorWin.startMorphResize();
         }
         function onVisibleChanged() {
-            if (!EditorService.visible && editorWin.frameOpacity > 0.01 && !morphCloseAnim.running) {
-                editorWin.frameOpacity = 0.0;
+            if (EditorService.visible) {
+                heatFile.reload();
+                editorWin.extractTodosFromActive();
+                editorWin.scanProjectDir(editorWin.dirForActiveContext(), false);
+            } else {
+                if (projectScanProc.running) projectScanProc.running = false;
+                if (editorWin.frameOpacity > 0.01 && !morphCloseAnim.running) {
+                    editorWin.frameOpacity = 0.0;
+                }
             }
+        }
+        function onActiveTabChanged() {
+            if (EditorService.visible) {
+                editorWin.extractTodosFromActive();
+                const d = editorWin.dirForActiveContext();
+                if (d !== "" && !editorWin.isInsideDir(d, editorWin.projectRoot)) {
+                    editorWin.scanProjectDir(d, false);
+                }
+            }
+        }
+        function onBufferVersionChanged() {
+            if (EditorService.visible) editorWin.extractTodosFromActive();
         }
         function onPromptPkexecSave(filePath) {
             editorWin.pkexecPromptPath = filePath;
@@ -492,6 +657,8 @@ PanelWindow {
         morphOpenAnim.stop();
         morphCloseAnim.stop();
         searchDebounceTimer.stop();
+        heatTimer.stop();
+        if (projectScanProc.running) projectScanProc.running = false;
     }
 
     // =========================================================================
@@ -533,37 +700,36 @@ PanelWindow {
         Rectangle {
             id: surfaceCard
             anchors.fill: parent
-            radius: editorWin.rOuter
-            color: editorWin.cBg
-            border.width: editorWin.preset === "hud" ? 1.5 : 1
-            border.color: editorWin.dropActive ? editorWin.cAccent : editorWin.cBorder
+            radius: 0
+            color: "#2B190E"
+            border.width: 0
             clip: true
 
-            // Optional MangaEditChrome accents — loaded ONLY for DevX Default & Tactical HUD
-            Loader {
+            // Outer ornate Dwarven brass/oak frame, corner plates, pixel controls & title bar
+            ForgeFrame_UI {
+                id: forgeFrame
                 anchors.fill: parent
-                active: EditorService.visible && (editorWin.preset === "devx" || editorWin.preset === "hud")
-                sourceComponent: Component {
-                    MangaEditChrome_UI {
-                        accent: editorWin.cAccent
-                        radius: editorWin.rOuter
-                        isDark: editorWin.isDark
-                        perfMode: editorWin.fastPerf || editorWin._morphAnimating
-                        fxEnabled: !editorWin.fastPerf && !editorWin._morphAnimating
-                        showHalftone: editorWin.preset === "devx"
-                        showBrackets: editorWin.preset === "hud"
-                        showBeams: editorWin.preset === "hud" || editorWin.preset === "devx"
-                        showAmbient: editorWin.preset === "devx"
-                        tagText: editorWin.preset === "hud" ? "HUD // CODE" : ""
-                    }
-                }
+                editor: editorWin
+                z: 2
             }
 
-            // Keyboard container (handles hotkeys even when no tab is open)
+            // Check if EditorService.visible is already true at mount time
+            Component.onCompleted: {
+                if (EditorService.visible) {
+                    heatFile.reload();
+                    editorWin.extractTodosFromActive();
+                    editorWin.scanProjectDir(editorWin.dirForActiveContext(), false);
+                }
+            }
             FocusScope {
                 id: editorKeyScope
                 anchors.fill: parent
+                anchors.leftMargin: forgeFrame.framePadX
+                anchors.rightMargin: forgeFrame.framePadX
+                anchors.topMargin: forgeFrame.headerH
+                anchors.bottomMargin: forgeFrame.framePadBottom
                 focus: true
+                z: 5
 
                 Keys.onPressed: (ev) => {
                     if (editorWin.handleGlobalShortcut(ev)) {
@@ -988,12 +1154,31 @@ PanelWindow {
                         }
                     }
 
-                    // 7. Main Body: EditorCanvas OR Binary/Large Card OR Empty Recent-Files Start Screen
-                    Item {
+                    // 7. Main 3-Column Body: RUNES & FORGE | Blueprint Code Canvas | Parchment Git Graph
+                    RowLayout {
                         Layout.fillWidth: true
                         Layout.fillHeight: true
                         z: 1
-                        clip: true
+                        spacing: 0
+
+                        // Left Crimson Explorer ("RUNES & FORGE")
+                        ForgeExplorer_UI {
+                            visible: editorWin.effectiveLeftPanel
+                            Layout.fillHeight: true
+                            Layout.preferredWidth: editorWin.effectiveLeftPanel ? 232 : 0
+                            editor: editorWin
+                            treeItems: editorWin.treeItems
+                            rootDir: editorWin.projectRoot
+                            gitBranch: editorWin.gitBranch
+                            z: 20
+                        }
+
+                        // Center: Deep Blueprint EditorCanvas OR Binary/Large Card OR Empty Start Screen
+                        Item {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            z: 1
+                            clip: true
 
                         // Active text canvas
                         EditorCanvas {
@@ -1198,6 +1383,18 @@ PanelWindow {
                                 }
                             }
                         }
+                        }
+
+                        // Right Aged Parchment Panel ("BLUEPRINT & GIT GRAPH")
+                        ForgeBlueprintPanel_UI {
+                            visible: editorWin.effectiveRightPanel
+                            Layout.fillHeight: true
+                            Layout.preferredWidth: editorWin.effectiveRightPanel ? 256 : 0
+                            editor: editorWin
+                            gitCommits: editorWin.gitCommits
+                            todoItems: editorWin.todoItems
+                            z: 20
+                        }
                     }
 
                     // 8. Bottom Status Bar (z: 30 — strictly above scrolled TextEdit hit-testing)
@@ -1205,6 +1402,7 @@ PanelWindow {
                         editor: editorWin
                         cursorLine: editorCanvas.cursorLine
                         cursorCol: editorCanvas.cursorCol
+                        totalLines: editorCanvas.totalLines
                         z: 30
                     }
                 }
@@ -1216,8 +1414,8 @@ PanelWindow {
                 active: editorWin._stylePickerLoadedOnce || editorWin.stylePickerOpen
                 anchors.top: parent.top
                 anchors.right: parent.right
-                anchors.topMargin: 46
-                anchors.rightMargin: 10
+                anchors.topMargin: 50
+                anchors.rightMargin: 24
                 width: 348
                 height: surfaceCard.height
                 z: 80
@@ -1298,6 +1496,7 @@ PanelWindow {
             verticalAlignment: Text.AlignVCenter
             text: bBtn.label
             textFormat: Text.PlainText
+            renderType: Text.QtRendering
             color: bBtn.hasAccent ? bBtn.accentColor : editorWin.cText
             font.family: Theme.uiFontDisplay
             font.pixelSize: 11

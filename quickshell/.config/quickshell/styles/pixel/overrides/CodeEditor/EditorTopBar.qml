@@ -1,23 +1,24 @@
+pragma ComponentBehavior: Bound
 // =========================================================================
-// [UI] EDITOR TOP BAR — Window Controls, Back to Files, Tabs & Quick Tools
+// [UI] EDITOR TOP BAR — Timber Plank Tab Shelf, Hanging Lanterns & Ribbons
+// Dwarven bookmark-ribbon tabs styled after Runeforge IDE, preserving full
+// tab scrolling, middle-click close, dirty dots, RO badges & '+' scratch tab.
 // =========================================================================
 import QtQuick
 import QtQuick.Layouts
 import "../../../../theme"
 import "../../../../services"
-import "../../../../components/Shared"
 
-Rectangle {
+Item {
     id: topBar
 
     required property var editor
 
     readonly property var actTab: EditorService.activeTab
+    readonly property string forgeFont: editor.forgeFont
 
     Layout.fillWidth: true
-    Layout.preferredHeight: 42
-    color: editor.cBarBg
-    border.width: 0
+    Layout.preferredHeight: 54
     clip: true
 
     // Shield top bar from scrolled TextEdit hover/IBeam bleed-through
@@ -26,6 +27,7 @@ Rectangle {
         z: -1
         hoverEnabled: true
         cursorShape: Qt.ArrowCursor
+        acceptedButtons: Qt.NoButton
     }
 
     function ensureActiveTabVisible(): void {
@@ -41,9 +43,9 @@ Rectangle {
         const left = item.x;
         const right = item.x + item.width;
         if (left < tabsFlick.contentX) {
-            tabsFlick.contentX = Math.max(0, left - 4);
+            tabsFlick.contentX = Math.max(0, left - 6);
         } else if (right > tabsFlick.contentX + tabsFlick.width) {
-            tabsFlick.contentX = Math.min(maxX, right - tabsFlick.width + 6);
+            tabsFlick.contentX = Math.min(maxX, right - tabsFlick.width + 8);
         }
     }
 
@@ -54,407 +56,373 @@ Rectangle {
         }
     }
 
-    // Bottom hairline divider
-    Rectangle {
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.bottom: parent.bottom
-        height: 1
-        color: topBar.editor.cBorder
+    // Timber planks + wood grain + rivets + left/right hanging forge lanterns
+    Canvas {
+        id: plankBgCanvas
+        anchors.fill: parent
+        renderStrategy: Canvas.Cooperative
+        Component.onCompleted: requestPaint()
+        onWidthChanged: requestPaint()
+        onHeightChanged: requestPaint()
+
+        onPaint: {
+            if (width <= 0 || height <= 0) return;
+            const ctx = getContext("2d");
+            if (!ctx) return;
+            ctx.imageSmoothingEnabled = false;
+            ctx.clearRect(0, 0, width, height);
+
+            const W = Math.round(width);
+            const H = Math.round(height);
+
+            function r(x, y, w, h, c) {
+                if (w <= 0 || h <= 0) return;
+                ctx.fillStyle = c;
+                ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+            }
+
+            // 1. Horizontal dark oak planks
+            const plankH = 18;
+            const colors = ["#442817", "#3A2112", "#311B0F"];
+            for (let row = 0; row < 3; row++) {
+                const y = row * plankH;
+                r(0, y, W, plankH, colors[row]);
+                r(0, y, W, 1, "#5C3921");
+                r(0, y + plankH - 1, W, 1, "#21130A");
+                // Vertical plank joint seams staggered per row
+                const offset = (row * 97 + 42) % 180;
+                for (let jx = offset; jx < W; jx += 180) {
+                    r(jx, y + 1, 1, plankH - 2, "#24140B");
+                    r(jx + 1, y + 1, 1, plankH - 2, "#51301B");
+                }
+                // Subtle horizontal wood grain streaks
+                ctx.fillStyle = "rgba(30, 18, 10, 0.22)";
+                for (let gx = (row * 31) % 70; gx < W; gx += 76) {
+                    ctx.fillRect(gx, y + 5 + (row % 2) * 3, 28, 1);
+                    ctx.fillRect(gx + 14, y + 11 - (row % 2) * 2, 18, 1);
+                }
+            }
+
+            // 2. Bottom brass/iron sill rail separating tab shelf from panels
+            r(0, H - 5, W, 1, "#1E120A");
+            r(0, H - 4, W, 2, "#9B6E36");
+            r(0, H - 2, W, 1, "#C99955");
+            r(0, H - 1, W, 1, "#1E120A");
+
+            // Iron rivets along the shelf
+            for (let rx = 28; rx < W - 20; rx += 96) {
+                r(rx, H - 4, 3, 3, "#5A4A3D");
+                r(rx, H - 4, 1, 1, "#FFE08A");
+            }
+
+            // 3. Pixel-art hanging forge lanterns (far left & far right)
+            function drawLantern(cx) {
+                // Soft warm amber radial glow behind lantern
+                const g = ctx.createRadialGradient(cx, 28, 2, cx, 28, 36);
+                g.addColorStop(0.0, "rgba(255, 200, 90, 0.36)");
+                g.addColorStop(0.45, "rgba(240, 150, 50, 0.16)");
+                g.addColorStop(1.0, "rgba(240, 140, 40, 0.0)");
+                ctx.fillStyle = g;
+                ctx.fillRect(cx - 36, 0, 72, H);
+
+                // Hanging chain
+                r(cx - 1, 0, 2, 10, "#1E120A");
+                r(cx, 1, 1, 8, "#7D6A5B");
+                // Roof cap
+                r(cx - 7, 10, 14, 3, "#1E120A");
+                r(cx - 6, 11, 12, 2, "#4F4036");
+                r(cx - 4, 9, 8, 2, "#6E5D4F");
+                // Glass cage outline
+                r(cx - 6, 13, 12, 16, "#1E120A");
+                // Warm amber ember glow glass
+                r(cx - 4, 15, 8, 12, "#F5B841");
+                r(cx - 3, 16, 6, 8, "#FFE68A");
+                r(cx - 1, 17, 2, 4, "#FFFDF0");
+                // Iron cage bars
+                r(cx - 1, 13, 2, 16, "#2D231C");
+                r(cx - 5, 20, 10, 2, "#2D231C");
+                // Bottom base
+                r(cx - 7, 29, 14, 3, "#1E120A");
+                r(cx - 5, 30, 10, 2, "#4F4036");
+                r(cx - 2, 32, 4, 2, "#2D231C");
+            }
+
+            drawLantern(22);
+            drawLantern(W - 22);
+        }
     }
 
-    RowLayout {
+    // Scrollable Bookmark Ribbon Tabs Strip (cleared from hanging lanterns)
+    Flickable {
+        id: tabsFlick
         anchors.fill: parent
-        anchors.leftMargin: 12
-        anchors.rightMargin: 10
-        spacing: 8
+        anchors.leftMargin: 46
+        anchors.rightMargin: 46
+        anchors.topMargin: 5
+        anchors.bottomMargin: 5
+        contentWidth: tabsRow.implicitWidth + 8
+        contentHeight: height
+        clip: true
+        pixelAligned: true
+        interactive: contentWidth > width
+        boundsBehavior: Flickable.StopAtBounds
 
-        // Left-side macOS-style DevX Window Controls (single close system)
-        WindowControls_UI {
-            Layout.alignment: Qt.AlignVCenter
-            showWindowControls: true
-            windowClass: "devx-codeeditor"
-            windowTitle: "DevX CodeEditor"
-            styleModuleId: "code-editor"
-            styleModuleTitle: "Code Editor"
-            isMaximized: EditorService.sizeMode === "max"
-            onCloseRequested: topBar.editor.requestCloseEditor()
-            onMinimizeRequested: {
-                if (EditorService.sizeMode === "compact") EditorService.setSizeMode("expanded");
-                else EditorService.setSizeMode("compact");
-            }
-            onMaximizeToggled: EditorService.toggleMaxMode()
-        }
-
-        // Seamless Back to FileManager button (visible when opened from FileManager)
-        Rectangle {
-            visible: EditorService.openedFromFileManager
-            Layout.preferredHeight: 26
-            Layout.preferredWidth: Math.round(backRow.implicitWidth + 16)
-            radius: topBar.editor.rSmall
-            color: backM.containsMouse ? topBar.editor.cAccentBg20 : topBar.editor.cTextHover06
-            border.width: 1
-            border.color: backM.containsMouse ? topBar.editor.cAccent : topBar.editor.cBorder
-
-            Row {
-                id: backRow
-                anchors.centerIn: parent
-                spacing: 5
-                Text {
-                    text: "←"
-                    textFormat: Text.PlainText
-                    color: topBar.editor.cAccent
-                    font.family: Theme.uiFontMono
-                    font.pixelSize: 12
-                    font.bold: true
-                    anchors.verticalCenter: parent.verticalCenter
-                }
-                Text {
-                    text: "Файлы"
-                    textFormat: Text.PlainText
-                    color: topBar.editor.cText
-                    font.family: Theme.uiFontDisplay
-                    font.pixelSize: 11
-                    font.weight: Font.DemiBold
-                    anchors.verticalCenter: parent.verticalCenter
-                }
-            }
-
-            MouseArea {
-                id: backM
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: topBar.editor.requestCloseEditor()
+        WheelHandler {
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+            onWheel: (ev) => {
+                const maxX = Math.max(0, tabsFlick.contentWidth - tabsFlick.width);
+                if (maxX <= 0) return;
+                const delta = ev.angleDelta.y !== 0 ? ev.angleDelta.y : ev.angleDelta.x;
+                tabsFlick.contentX = Math.max(0, Math.min(maxX, tabsFlick.contentX - Math.round(delta * 0.45)));
+                ev.accepted = true;
             }
         }
 
-        // Scrollable Tabs Strip
-        Flickable {
-            id: tabsFlick
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            contentWidth: tabsRow.implicitWidth + 4
-            contentHeight: height
-            clip: true
-            pixelAligned: true
-            interactive: contentWidth > width
-            boundsBehavior: Flickable.StopAtBounds
+        Row {
+            id: tabsRow
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 7
 
-            WheelHandler {
-                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-                onWheel: (ev) => {
-                    const maxX = Math.max(0, tabsFlick.contentWidth - tabsFlick.width);
-                    if (maxX <= 0) return;
-                    const delta = ev.angleDelta.y !== 0 ? ev.angleDelta.y : ev.angleDelta.x;
-                    tabsFlick.contentX = Math.max(0, Math.min(maxX, tabsFlick.contentX - Math.round(delta * 0.45)));
-                    ev.accepted = true;
-                }
-            }
+            Repeater {
+                id: tabsRep
+                model: EditorService.tabs
+                delegate: Item {
+                    id: tabPill
+                    required property var modelData
+                    required property int index
+                    readonly property bool isAct: index === EditorService.activeTabIndex
+                    readonly property bool isDirty: Boolean(modelData && modelData.isDirty)
+                    readonly property bool isRo: Boolean(modelData && modelData.isReadOnly)
 
-            Row {
-                id: tabsRow
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: 4
+                    height: 36
+                    width: Math.round(Math.min(208, Math.max(108, tabNameTxt.implicitWidth + (isRo ? 82 : 64))))
 
-                Repeater {
-                    id: tabsRep
-                    model: EditorService.tabs
-                    delegate: Rectangle {
-                        id: tabPill
-                        required property var modelData
-                        required property int index
-                        readonly property bool isAct: index === EditorService.activeTabIndex
-                        readonly property bool isDirty: Boolean(modelData && modelData.isDirty)
-                        readonly property bool isRo: Boolean(modelData && modelData.isReadOnly)
+                    // Drop shadow under tab
+                    Rectangle {
+                        x: 2
+                        y: 3
+                        width: parent.width
+                        height: parent.height
+                        color: "#8C120A05"
+                    }
 
-                        height: 28
-                        width: Math.round(Math.min(185, tabInner.implicitWidth + 18))
-                        radius: topBar.editor.rSmall
-                        color: isAct
-                               ? (topBar.editor.isDark ? topBar.editor.cAccentBg20 : topBar.editor.cAccentBg14)
-                               : (tabM.containsMouse ? topBar.editor.cTextHover07 : "transparent")
-                        border.width: 1
-                        border.color: isAct ? topBar.editor.cAccentBorder62 : (tabM.containsMouse ? topBar.editor.cBorder : "transparent")
+                    // Tab main oak/bronze plate
+                    Rectangle {
+                        anchors.fill: parent
+                        color: tabPill.isAct
+                               ? "#694624"
+                               : (tabM.containsMouse ? "#5B3A22" : "#4B2E1B")
+                        border.width: tabPill.isAct ? 2 : 1
+                        border.color: tabPill.isAct
+                                      ? "#F5C754"
+                                      : (tabM.containsMouse ? "#C99955" : "#8D6438")
 
-                        // Active top accent bar
+                        // Top bevel highlight strip
                         Rectangle {
-                            visible: tabPill.isAct
                             anchors.top: parent.top
                             anchors.left: parent.left
                             anchors.right: parent.right
-                            anchors.leftMargin: 6
-                            anchors.rightMargin: 6
+                            anchors.margins: tabPill.isAct ? 2 : 1
                             height: 2
-                            radius: 1
-                            color: topBar.editor.cAccent
+                            color: tabPill.isAct ? "#FFE08A" : "#9B6E36"
+                            opacity: tabPill.isAct ? 0.55 : 0.35
                         }
 
-                        Row {
-                            id: tabInner
-                            anchors.centerIn: parent
-                            spacing: 6
-
-                            // Dirty indicator dot
-                            Rectangle {
-                                visible: tabPill.isDirty
-                                width: 6
-                                height: 6
-                                radius: 3
-                                color: topBar.editor.cAccent
-                                anchors.verticalCenter: parent.verticalCenter
-                            }
-
-                            Text {
-                                text: tabPill.modelData ? (tabPill.modelData.name || "Untitled") : "Untitled"
-                                textFormat: Text.PlainText
-                                color: tabPill.isAct ? topBar.editor.cText : topBar.editor.cTextDim
-                                font.family: Theme.uiFontDisplay
-                                font.pixelSize: 11
-                                font.weight: tabPill.isAct ? Font.DemiBold : Font.Normal
-                                elide: Text.ElideRight
-                                width: Math.round(Math.min(120, implicitWidth))
-                                anchors.verticalCenter: parent.verticalCenter
-                            }
-
-                            // RO micro badge inside tab
-                            Text {
-                                visible: tabPill.isRo
-                                text: "RO"
-                                textFormat: Text.PlainText
-                                color: topBar.editor.sty.warning
-                                font.family: topBar.editor.sty.fontMono
-                                font.pixelSize: 9
-                                font.bold: true
-                                anchors.verticalCenter: parent.verticalCenter
-                            }
-
-                            Text {
-                                text: "×"
-                                textFormat: Text.PlainText
-                                color: tabClsM.containsMouse ? topBar.editor.sty.danger : topBar.editor.cTextDim
-                                font.family: topBar.editor.sty.fontMono
-                                font.pixelSize: 12
-                                font.bold: true
-                                anchors.verticalCenter: parent.verticalCenter
-                                MouseArea {
-                                    id: tabClsM
-                                    anchors.fill: parent
-                                    anchors.margins: -4
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: topBar.editor.requestCloseTab(tabPill.index)
-                                }
-                            }
+                        // Soft warm bottom inner shade
+                        Rectangle {
+                            anchors.bottom: parent.bottom
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.margins: tabPill.isAct ? 2 : 1
+                            height: 3
+                            color: "#2B190E"
+                            opacity: 0.45
                         }
+                    }
 
-                        MouseArea {
-                            id: tabM
-                            anchors.fill: parent
-                            anchors.rightMargin: 18
-                            hoverEnabled: true
-                            acceptedButtons: Qt.LeftButton | Qt.MiddleButton
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: (mouse) => {
-                                if (mouse.button === Qt.MiddleButton) topBar.editor.requestCloseTab(tabPill.index);
-                                else {
-                                    topBar.editor.flushCanvasContent();
-                                    EditorService.switchTab(tabPill.index);
-                                }
+                    // Left vertical swallowtail bookmark ribbon (gold if active, crimson if inactive)
+                    Canvas {
+                        id: ribbonCanvas
+                        anchors.left: parent.left
+                        anchors.leftMargin: 6
+                        anchors.top: parent.top
+                        anchors.topMargin: -2
+                        width: 18
+                        height: parent.height + 5
+                        readonly property bool activeState: tabPill.isAct
+                        renderStrategy: Canvas.Cooperative
+                        Component.onCompleted: requestPaint()
+                        onActiveStateChanged: requestPaint()
+                        onPaint: {
+                            const ctx = getContext("2d");
+                            if (!ctx) return;
+                            ctx.imageSmoothingEnabled = false;
+                            ctx.clearRect(0, 0, width, height);
+
+                            const colMain = activeState ? "#F5C754" : "#8F3D29";
+                            const colHi = activeState ? "#FFF0A8" : "#B8523A";
+                            const colSh = activeState ? "#B88428" : "#5E2316";
+                            const colOut = "#1E120A";
+
+                            // Ribbon outline
+                            ctx.fillStyle = colOut;
+                            ctx.fillRect(0, 0, 18, 35);
+                            // Swallowtail bottom teeth
+                            ctx.fillRect(0, 35, 7, 6);
+                            ctx.fillRect(11, 35, 7, 6);
+                            ctx.fillRect(1, 34, 6, 4);
+                            ctx.fillRect(11, 34, 6, 4);
+
+                            // Main ribbon body
+                            ctx.fillStyle = colMain;
+                            ctx.fillRect(2, 1, 14, 32);
+                            ctx.fillRect(2, 33, 4, 6);
+                            ctx.fillRect(12, 33, 4, 6);
+                            ctx.fillRect(6, 33, 2, 2);
+                            ctx.fillRect(10, 33, 2, 2);
+
+                            // Side shading bevels
+                            ctx.fillStyle = colHi;
+                            ctx.fillRect(2, 1, 2, 37);
+                            ctx.fillStyle = colSh;
+                            ctx.fillRect(14, 1, 2, 37);
+
+                            if (activeState) {
+                                // Glowing 4-point star emblem on active gold ribbon
+                                ctx.fillStyle = "#5E3A10";
+                                ctx.fillRect(8, 12, 2, 10);
+                                ctx.fillRect(4, 16, 10, 2);
+                                ctx.fillStyle = "#FFFDF0";
+                                ctx.fillRect(8, 13, 2, 8);
+                                ctx.fillRect(5, 16, 8, 2);
+                                ctx.fillRect(7, 15, 4, 4);
+                            } else {
+                                // Stitched dark line on crimson ribbon
+                                ctx.fillStyle = "#D68A6E";
+                                ctx.fillRect(8, 6, 2, 2);
+                                ctx.fillRect(8, 12, 2, 2);
+                                ctx.fillRect(8, 18, 2, 2);
+                                ctx.fillRect(8, 24, 2, 2);
                             }
                         }
                     }
-                }
 
-                // New scratch tab button '+'
-                Rectangle {
-                    width: 26
-                    height: 26
-                    anchors.verticalCenter: parent.verticalCenter
-                    radius: topBar.editor.rSmall
-                    color: newTabM.containsMouse ? topBar.editor.cAccentBg16 : "transparent"
-                    border.width: 1
-                    border.color: newTabM.containsMouse ? topBar.editor.cAccentBorder50 : "transparent"
-                    Text {
+                    // Active/Dirty corner gem stud
+                    Rectangle {
+                        visible: tabPill.isAct || tabPill.isDirty
+                        anchors.top: parent.top
+                        anchors.right: parent.right
+                        anchors.topMargin: -3
+                        anchors.rightMargin: -3
+                        width: 8
+                        height: 8
+                        rotation: 45
+                        color: tabPill.isDirty ? "#F59E0B" : "#FFE08A"
+                        border.width: 1
+                        border.color: "#1E120A"
+                    }
+
+                    // Tab label + RO + close button
+                    RowLayout {
                         anchors.fill: parent
-                        horizontalAlignment: Text.AlignHCenter
-                        verticalAlignment: Text.AlignVCenter
-                        text: "+"
-                        textFormat: Text.PlainText
-                        color: newTabM.containsMouse ? topBar.editor.cAccent : topBar.editor.cTextDim
-                        font.family: Theme.uiFontMono
-                        font.pixelSize: 13
-                        font.bold: true
+                        anchors.leftMargin: 30
+                        anchors.rightMargin: 8
+                        spacing: 4
+
+                        Text {
+                            id: tabNameTxt
+                            Layout.fillWidth: true
+                            text: tabPill.modelData ? (tabPill.modelData.name || "Untitled") : "Untitled"
+                            textFormat: Text.PlainText
+                            renderType: Text.QtRendering
+                            color: tabPill.isAct ? "#FFF2D0" : "#DFC5A0"
+                            font.family: topBar.forgeFont
+                            font.pixelSize: 11
+                            font.bold: tabPill.isAct
+                            elide: Text.ElideRight
+                        }
+
+                        Text {
+                            visible: tabPill.isRo
+                            text: "RO"
+                            textFormat: Text.PlainText
+                            renderType: Text.QtRendering
+                            color: "#F0A840"
+                            font.family: Theme.uiFontMono
+                            font.pixelSize: 9
+                            font.bold: true
+                        }
+
+                        Text {
+                            text: "×"
+                            textFormat: Text.PlainText
+                            renderType: Text.QtRendering
+                            color: tabClsM.containsMouse ? "#FF8A7A" : (tabPill.isAct ? "#FFE08A" : "#B08D6E")
+                            opacity: (tabPill.isAct || tabM.containsMouse || tabClsM.containsMouse) ? 1.0 : 0.45
+                            font.family: Theme.uiFontMono
+                            font.pixelSize: 12
+                            font.bold: true
+
+                            MouseArea {
+                                id: tabClsM
+                                anchors.fill: parent
+                                anchors.margins: -4
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: topBar.editor.requestCloseTab(tabPill.index)
+                            }
+                        }
                     }
+
                     MouseArea {
-                        id: newTabM
+                        id: tabM
                         anchors.fill: parent
+                        anchors.rightMargin: 22
                         hoverEnabled: true
+                        acceptedButtons: Qt.LeftButton | Qt.MiddleButton
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: {
-                            topBar.editor.flushCanvasContent();
-                            EditorService.openScratchTab("", "");
+                        onClicked: (mouse) => {
+                            if (mouse.button === Qt.MiddleButton) topBar.editor.requestCloseTab(tabPill.index);
+                            else {
+                                topBar.editor.flushCanvasContent();
+                                EditorService.switchTab(tabPill.index);
+                            }
                         }
                     }
                 }
             }
-        }
 
-        // Right-side Tool Strip
-        Row {
-            Layout.alignment: Qt.AlignVCenter
-            spacing: 5
-
-            // Archive Context Badge («ВНУТРИ АРХИВА»)
+            // '+' square brass rivet button to create a new scratch tab
             Rectangle {
-                visible: topBar.actTab !== null && Boolean(topBar.actTab.archiveContext)
-                height: 24
-                width: Math.round(archBadgeTxt.implicitWidth + 14)
-                radius: topBar.editor.rSmall
-                color: topBar.editor.cAccentBg20
-                border.width: 1
-                border.color: topBar.editor.cAccent
-                Text {
-                    id: archBadgeTxt
-                    anchors.fill: parent
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                    text: "\uf1c6 ВНУТРИ АРХИВА"
-                    textFormat: Text.PlainText
-                    color: topBar.editor.cAccent
-                    font.family: Theme.uiFontMono
-                    font.pixelSize: 10
-                    font.bold: true
-                }
-            }
-
-            // RO Badge
-            Rectangle {
-                visible: topBar.actTab !== null && Boolean(topBar.actTab.isReadOnly)
-                height: 24
                 width: 30
-                radius: topBar.editor.rSmall
-                color: topBar.editor.cWarnBg
+                height: 30
+                anchors.verticalCenter: parent.verticalCenter
+                color: newTabM.containsMouse ? "#694624" : "#382012"
                 border.width: 1
-                border.color: topBar.editor.cWarnBorder
+                border.color: newTabM.containsMouse ? "#F5C754" : "#9B6E36"
+
                 Text {
-                    anchors.fill: parent
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                    text: "RO"
+                    anchors.centerIn: parent
+                    text: "+"
                     textFormat: Text.PlainText
-                    color: topBar.editor.sty.warning
-                    font.family: topBar.editor.sty.fontMono
-                    font.pixelSize: 10
+                    renderType: Text.QtRendering
+                    color: newTabM.containsMouse ? "#FFE08A" : "#D6B892"
+                    font.family: Theme.uiFontMono
+                    font.pixelSize: 14
                     font.bold: true
                 }
-            }
 
-            // Language Badge
-            TopToolBtn {
-                visible: topBar.actTab !== null
-                label: topBar.actTab ? (topBar.actTab.manualLanguage || topBar.actTab.language || "Text") : ""
-                highlighted: topBar.editor.stylePickerOpen
-                onTriggered: topBar.editor.stylePickerOpen = !topBar.editor.stylePickerOpen
-            }
-
-            // Clipboard Open
-            TopIconBtn {
-                glyph: "\uf0ea"
-                tip: "Из буфера"
-                onTriggered: {
-                    topBar.editor.flushCanvasContent();
-                    EditorService.openFromClipboard();
+                MouseArea {
+                    id: newTabM
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: {
+                        topBar.editor.flushCanvasContent();
+                        EditorService.openScratchTab("", "");
+                    }
                 }
             }
-
-            // Style Picker
-            TopIconBtn {
-                glyph: "\uf1fc"
-                tip: "Стиль"
-                highlighted: topBar.editor.stylePickerOpen
-                onTriggered: topBar.editor.stylePickerOpen = !topBar.editor.stylePickerOpen
-            }
-
-            // Cycle Size (compact / expanded / max)
-            TopToolBtn {
-                label: EditorService.sizeMode === "compact" ? "CMP" : (EditorService.sizeMode === "expanded" ? "EXP" : "MAX")
-                onTriggered: EditorService.cycleSizeMode()
-            }
-
-            // Open in VS Code
-            TopToolBtn {
-                visible: topBar.actTab !== null && topBar.actTab.path !== ""
-                label: "VS Code"
-                onTriggered: if (topBar.actTab) EditorService.openInVsCode(topBar.actTab.path)
-            }
-        }
-    }
-
-    component TopIconBtn: Rectangle {
-        id: ib
-        property string glyph: ""
-        property string tip: ""
-        property bool highlighted: false
-        signal triggered()
-
-        width: 28
-        height: 26
-        radius: topBar.editor.rSmall
-        color: (ibM.containsMouse || highlighted) ? topBar.editor.cAccentBg18 : topBar.editor.cTextHover05
-        border.width: 1
-        border.color: (ibM.containsMouse || highlighted) ? topBar.editor.cAccentBorder65 : topBar.editor.cBorder
-
-        Text {
-            anchors.fill: parent
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-            text: ib.glyph
-            textFormat: Text.PlainText
-            color: (ibM.containsMouse || ib.highlighted) ? topBar.editor.cAccent : topBar.editor.cText
-            font.family: Theme.uiFontMono
-            font.pixelSize: 11
-        }
-        MouseArea {
-            id: ibM
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            onClicked: ib.triggered()
-        }
-    }
-
-    component TopToolBtn: Rectangle {
-        id: tb
-        property string label: ""
-        property bool highlighted: false
-        signal triggered()
-
-        height: 26
-        width: Math.round(tbTxt.implicitWidth + 14)
-        radius: topBar.editor.rSmall
-        color: (tbM.containsMouse || highlighted) ? topBar.editor.cAccentBg18 : topBar.editor.cTextHover05
-        border.width: 1
-        border.color: (tbM.containsMouse || highlighted) ? topBar.editor.cAccentBorder65 : topBar.editor.cBorder
-
-        Text {
-            id: tbTxt
-            anchors.fill: parent
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-            text: tb.label
-            textFormat: Text.PlainText
-            color: (tbM.containsMouse || tb.highlighted) ? topBar.editor.cAccent : topBar.editor.cText
-            font.family: Theme.uiFontMono
-            font.pixelSize: 10
-            font.bold: true
-        }
-        MouseArea {
-            id: tbM
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            onClicked: tb.triggered()
         }
     }
 }

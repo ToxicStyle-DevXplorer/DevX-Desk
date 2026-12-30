@@ -1,119 +1,65 @@
 pragma ComponentBehavior: Bound
+// =========================================================================
+// [UX] FILE MANAGER GRID VIEW — Runeforge Guild Parchment Icon Grid
+// Renders 4-column spacious tiles using the 4 transparent Runeforge PNG icons
+// (plus real thumbnails in parchment mats for images). Double-click LMB
+// activates folders or opens editable files in Runeforge CodeEditor!
+// =========================================================================
 import QtQuick
-import "../../../../services"
+import QtQuick.Controls
 
 GridView {
     id: gridView
     required property var host
 
     anchors.fill: parent
+    anchors.margins: 8
     clip: true
-    readonly property int cols: Math.max(2, Math.floor(width / 118))
+    readonly property int cols: Math.max(2, Math.floor(width / 154))
     cellWidth: Math.floor(width / cols)
-    cellHeight: 112
+    cellHeight: 138
     model: host.filteredItems
     currentIndex: host.selectedIndex
     reuseItems: true
     pixelAligned: true
     boundsBehavior: Flickable.StopAtBounds
     interactive: contentHeight > height
-    cacheBuffer: 240
-    highlightFollowsCurrentItem: true
-    highlightMoveDuration: host.dur(170)
+    cacheBuffer: 260
 
-    function restoreSavedScroll() {
-        const saved = host.scrollYFor("grid")
-        const maxY = Math.max(0, contentHeight - height)
-        contentY = Math.max(0, Math.min(saved, maxY))
+    ScrollBar.vertical: ScrollBar {
+        id: gvScroll
+        policy: ScrollBar.AsNeeded
+        contentItem: Rectangle {
+            implicitWidth: 8
+            radius: 1
+            color: gvScroll.pressed ? "#C99955" : "#9E723C"
+            border.width: 1
+            border.color: "#4B3019"
+        }
+        background: Rectangle {
+            implicitWidth: 10
+            color: "#DEC89A"
+            border.width: 1
+            border.color: "#B39464"
+        }
     }
 
-    function syncSpeechPointer() {
-        if (currentItem) {
-            const pos = currentItem.y - contentY + currentItem.height * 0.5
-            host.speechPointerY = Math.max(32, Math.min(height - 32, pos))
-        }
+    function restoreSavedScroll() {
+        const saved = host.scrollYFor("grid");
+        const maxY = Math.max(0, contentHeight - height);
+        contentY = Math.max(0, Math.min(saved, maxY));
     }
 
     onColsChanged: host.gridCols = cols
     Component.onCompleted: {
-        host.gridCols = cols
-        if (host.scrollYFor("grid") > 0) Qt.callLater(restoreSavedScroll)
-        Qt.callLater(syncSpeechPointer)
+        host.gridCols = cols;
+        if (host.scrollYFor("grid") > 0) Qt.callLater(restoreSavedScroll);
     }
-    onCurrentItemChanged: syncSpeechPointer()
-    onContentYChanged: {
-        host.updateActiveTabScroll("grid", contentY)
-        syncSpeechPointer()
-    }
+    onContentYChanged: host.updateActiveTabScroll("grid", contentY)
 
     Connections {
         target: gridView.host
-        function onScrollRestoreSeqChanged() { Qt.callLater(gridView.restoreSavedScroll) }
-    }
-
-    // Ленивые 3 шлейфа Manga Clone Afterimage (0 элементов в perfMode)
-    Loader {
-        anchors.fill: parent
-        active: gridView.host.fxHeavy
-        z: 0
-        sourceComponent: Component {
-            Item {
-                id: gridCloneLayer
-                readonly property real targetX: gridView.currentItem ? gridView.currentItem.x + 4 : 4
-                readonly property real targetY: gridView.currentItem ? gridView.currentItem.y - gridView.contentY + 4 : 4
-                readonly property real targetW: Math.max(0, gridView.cellWidth - 8)
-                readonly property real targetH: Math.max(0, gridView.cellHeight - 8)
-                readonly property bool hasTarget: gridView.currentItem !== null && gridView.host.selectedIndex >= 0
-
-                Rectangle {
-                    visible: gridCloneLayer.hasTarget
-                    width: gridCloneLayer.targetW; height: gridCloneLayer.targetH
-                    radius: gridView.host.r14
-                    color: gridView.host.cCrimson
-                    opacity: 0.14
-                    x: gridCloneLayer.targetX; y: gridCloneLayer.targetY
-                    Behavior on x { SpringAnimation { spring: 2.2; damping: 0.42; mass: 1.0 } }
-                    Behavior on y { SpringAnimation { spring: 2.2; damping: 0.42; mass: 1.0 } }
-                }
-                Rectangle {
-                    visible: gridCloneLayer.hasTarget
-                    width: gridCloneLayer.targetW; height: gridCloneLayer.targetH
-                    radius: gridView.host.r14
-                    color: gridView.host.cCyan
-                    opacity: 0.22
-                    x: gridCloneLayer.targetX; y: gridCloneLayer.targetY
-                    Behavior on x { SpringAnimation { spring: 3.4; damping: 0.40; mass: 1.0 } }
-                    Behavior on y { SpringAnimation { spring: 3.4; damping: 0.40; mass: 1.0 } }
-                }
-                Rectangle {
-                    visible: gridCloneLayer.hasTarget
-                    width: gridCloneLayer.targetW; height: gridCloneLayer.targetH
-                    radius: gridView.host.r14
-                    color: gridView.host.accent
-                    opacity: 0.30
-                    x: gridCloneLayer.targetX; y: gridCloneLayer.targetY
-                    Behavior on x { SpringAnimation { spring: 5.0; damping: 0.38; mass: 1.0 } }
-                    Behavior on y { SpringAnimation { spring: 5.0; damping: 0.38; mass: 1.0 } }
-                }
-            }
-        }
-    }
-
-    highlight: Item {
-        z: 1
-        Rectangle {
-            anchors.fill: parent
-            anchors.margins: 4
-            radius: gridView.host.r14
-            color: gridView.host.cAccent18
-            border.width: 1
-            border.color: gridView.host.accent
-            scale: gridView.host.gridPulseScale
-            transform: Translate {
-                x: gridView.host.gridKickX
-                y: gridView.host.gridKickY
-            }
-        }
+        function onScrollRestoreSeqChanged() { Qt.callLater(gridView.restoreSavedScroll); }
     }
 
     delegate: Item {
@@ -127,125 +73,140 @@ GridView {
         readonly property bool isSel: index === gridView.host.selectedIndex
         readonly property bool isMarked: modelData ? gridView.host.isPathMarked(modelData.path) : false
         readonly property bool isCut: modelData ? gridView.host.isPathInCutBuffer(modelData.path) : false
-        readonly property color catCol: gridView.host.categoryColor(modelData)
+        readonly property bool isDir: Boolean(modelData && modelData.isDir)
+        readonly property bool isImg: Boolean(modelData && modelData.category === "image")
+        readonly property string thumbUrl: isImg
+            ? ("file://" + encodeURI(modelData.path).replace(/#/g, "%23").replace(/\?/g, "%3F"))
+            : ""
 
-        property real hiddenStrobeOp: 1.0
-        property bool hoverPillVisible: false
-        property var hoverOptions: gridView.host.emptyList
+        // Selected tile: Notched double dark-brown & antique-gold frame (matches screenshot!)
+        Rectangle {
+            id: tileCard
+            anchors.fill: parent
+            anchors.margins: 5
+            color: gridTile.isSel
+                   ? "#D9C398"
+                   : (gridTile.isMarked ? "#E5CCA0" : (gridMouse.containsMouse ? "#EADAB8" : "transparent"))
+            border.width: gridTile.isSel ? 2 : (gridTile.isMarked || gridMouse.containsMouse ? 1 : 0)
+            border.color: gridTile.isSel ? "#4B3019" : (gridTile.isMarked ? "#B88428" : "#9E723C")
+            opacity: gridTile.isCut ? 0.45 : (gridTile.modelData && gridTile.modelData.hidden ? 0.68 : 1.0)
 
-        function resetHover() {
-            gridHoverTimer.stop()
-            hoverPillVisible = false
-            hoverOptions = gridView.host.emptyList
-        }
-
-        function computeHoverOptions() {
-            if (!modelData || modelData.isDir) {
-                hoverOptions = gridView.host.emptyList
-                return
+            // Inner antique-gold frame when selected
+            Rectangle {
+                visible: gridTile.isSel
+                anchors.fill: parent
+                anchors.margins: 3
+                color: "transparent"
+                border.width: 1
+                border.color: "#B88428"
             }
-            const r = StudioRouter.routeOptionsForFile(modelData.path, modelData.category, modelData.size || 0)
-            hoverOptions = (r && r.options && r.options.length > 0) ? r.options : gridView.host.emptyList
-        }
 
-        GridView.onPooled: {
-            gridHiddenStrobe.stop()
-            hiddenStrobeOp = 1.0
-            resetHover()
-        }
-        GridView.onReused: {
-            gridHiddenStrobe.stop()
-            hiddenStrobeOp = 1.0
-            resetHover()
-        }
-        onModelDataChanged: {
-            gridHiddenStrobe.stop()
-            hiddenStrobeOp = 1.0
-            resetHover()
-        }
+            // Notched decorative corner squares when selected
+            Rectangle { visible: gridTile.isSel; x: -2; y: -2; width: 6; height: 6; color: "#EFE0BE"; border.width: 1; border.color: "#4B3019" }
+            Rectangle { visible: gridTile.isSel; x: parent.width - 4; y: -2; width: 6; height: 6; color: "#EFE0BE"; border.width: 1; border.color: "#4B3019" }
+            Rectangle { visible: gridTile.isSel; x: -2; y: parent.height - 4; width: 6; height: 6; color: "#EFE0BE"; border.width: 1; border.color: "#4B3019" }
+            Rectangle { visible: gridTile.isSel; x: parent.width - 4; y: parent.height - 4; width: 6; height: 6; color: "#EFE0BE"; border.width: 1; border.color: "#4B3019" }
 
-        Timer {
-            id: gridHoverTimer
-            interval: 220
-            repeat: false
-            onTriggered: {
-                if (!gridMouse.containsMouse) return
-                gridTile.computeHoverOptions()
-                if (gridTile.hoverOptions.length > 0) gridTile.hoverPillVisible = true
-            }
-        }
-
-        SequentialAnimation {
-            id: gridHiddenStrobe
-            NumberAnimation { target: gridTile; property: "hiddenStrobeOp"; from: 0.15; to: 1.0; duration: 70 }
-            NumberAnimation { target: gridTile; property: "hiddenStrobeOp"; to: 0.35; duration: 55 }
-            NumberAnimation { target: gridTile; property: "hiddenStrobeOp"; to: 1.0; duration: 95 }
-        }
-
-        Connections {
-            target: gridView.host
-            function onHiddenStrobeSeqChanged() {
-                if (gridView.host.fxHeavy && gridTile.modelData && gridTile.modelData.hidden) {
-                    gridHiddenStrobe.restart()
+            // Mark check badge
+            Rectangle {
+                visible: gridTile.isMarked
+                anchors.top: parent.top
+                anchors.right: parent.right
+                anchors.topMargin: 5
+                anchors.rightMargin: 5
+                width: 16
+                height: 16
+                color: "#C99955"
+                border.width: 1
+                border.color: "#3B2314"
+                z: 4
+                Text {
+                    anchors.centerIn: parent
+                    text: "✓"
+                    textFormat: Text.PlainText
+                    renderType: Text.QtRendering
+                    color: "#26160B"
+                    font.family: gridView.host.fontMono
+                    font.pixelSize: 10
+                    font.bold: true
                 }
             }
-        }
-
-        z: hoverPillVisible ? 20 : 2
-
-        Rectangle {
-            anchors.fill: parent
-            anchors.margins: 4
-            radius: gridView.host.r14
-            color: gridTile.isMarked ? gridView.host.cGold16
-                 : (gridMouse.containsMouse && !gridTile.isSel ? gridView.host.cText06 : "transparent")
-            border.width: gridTile.isMarked ? 1 : 0
-            border.color: gridTile.isMarked ? gridView.host.cGold70 : "transparent"
-            opacity: (gridTile.isCut ? 0.45 : (gridTile.modelData && gridTile.modelData.hidden ? 0.68 : 1.0)) * gridTile.hiddenStrobeOp
 
             Column {
                 anchors.centerIn: parent
-                width: parent.width - 12
+                width: parent.width - 14
                 spacing: 6
 
+                // Icon / Thumbnail Mat
                 Item {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    width: 48; height: 48
+                    width: 82
+                    height: 82
 
-                    Image {
-                        visible: Boolean(gridTile.modelData && gridTile.modelData.category === "image")
-                        anchors.fill: parent
-                        source: (gridTile.modelData && gridTile.modelData.category === "image")
-                                ? ("file://" + encodeURI(gridTile.modelData.path).replace(/#/g, "%23").replace(/\?/g, "%3F"))
-                                : ""
-                        fillMode: Image.PreserveAspectCrop
-                        asynchronous: true
-                        cache: true
-                        mipmap: false
-                        sourceSize.width: 112
-                        sourceSize.height: 112
+                    // Real image thumbnail framed inside a parchment scroll mat
+                    Rectangle {
+                        visible: gridTile.isImg
+                        anchors.centerIn: parent
+                        width: 76
+                        height: 76
+                        color: "#F8EFE0"
+                        border.width: 2
+                        border.color: "#7A5530"
+
+                        Image {
+                            id: realThumb
+                            anchors.fill: parent
+                            anchors.margins: 4
+                            source: gridTile.thumbUrl
+                            fillMode: Image.PreserveAspectCrop
+                            asynchronous: true
+                            cache: true
+                            smooth: true
+                            mipmap: true
+                            sourceSize: Qt.size(112, 112)
+                        }
+
+                        // Fallback map scroll icon while loading or on error
+                        Image {
+                            visible: realThumb.status !== Image.Ready
+                            anchors.centerIn: parent
+                            width: 60
+                            height: 60
+                            source: gridView.host.guildIconFor(gridTile.modelData)
+                            fillMode: Image.PreserveAspectFit
+                            smooth: true
+                            mipmap: true
+                            sourceSize: Qt.size(96, 96)
+                        }
                     }
 
-                    Text {
-                        visible: !(gridTile.modelData && gridTile.modelData.category === "image")
-                        anchors.centerIn: parent
-                        text: gridView.host.iconFor(gridTile.modelData)
-                        textFormat: Text.PlainText
-                        color: gridTile.catCol
-                        font.family: gridView.host.fontMono
-                        font.pixelSize: 28
+                    // Transparent Runeforge PNG icon (Folder / Scroll / Map / Bounty)
+                    Image {
+                        visible: !gridTile.isImg
+                        anchors.fill: parent
+                        source: gridView.host.guildIconFor(gridTile.modelData)
+                        fillMode: Image.PreserveAspectFit
+                        asynchronous: true
+                        cache: true
+                        smooth: true
+                        mipmap: true
+                        sourceSize: Qt.size(128, 128)
                     }
                 }
 
+                // Filename in dark sepia ink
                 Text {
                     width: parent.width
                     horizontalAlignment: Text.AlignHCenter
-                    text: gridTile.modelData ? gridTile.modelData.name : ""
+                    text: gridTile.modelData
+                          ? (gridTile.isDir ? (gridTile.modelData.name + "/") : gridTile.modelData.name)
+                          : ""
                     textFormat: Text.PlainText
-                    color: gridTile.isSel ? gridView.host.cText : gridView.host.cTextDim
+                    renderType: Text.QtRendering
+                    color: "#26160B"
                     font.family: gridView.host.fontUi
-                    font.pixelSize: gridView.host.fs11
-                    font.weight: gridTile.isSel ? Font.Medium : Font.Normal
+                    font.pixelSize: 11
+                    font.bold: gridTile.isSel || gridTile.isDir
                     elide: Text.ElideRight
                     maximumLineCount: 2
                     wrapMode: Text.Wrap
@@ -258,83 +219,23 @@ GridView {
                 hoverEnabled: true
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
                 cursorShape: Qt.PointingHandCursor
-                onContainsMouseChanged: {
-                    if (containsMouse) {
-                        if (gridTile.modelData && !gridTile.modelData.isDir) gridHoverTimer.restart()
-                    } else {
-                        gridTile.resetHover()
-                    }
-                }
                 onClicked: (mouse) => {
-                    gridView.host.selectedIndex = gridTile.index
-                    gridView.host.schedulePreview()
+                    gridView.host.selectedIndex = gridTile.index;
+                    gridView.host.schedulePreview();
                     if (mouse.button === Qt.RightButton) {
-                        const pt = gridMouse.mapToItem(gridView.host.containerItem, mouse.x, mouse.y)
-                        gridView.host.openContextMenu(gridTile.modelData, pt.x, pt.y)
+                        const pt = gridMouse.mapToItem(gridView.host.containerItem, mouse.x, mouse.y);
+                        gridView.host.openContextMenu(gridTile.modelData, pt.x, pt.y);
                     } else if (mouse.modifiers & Qt.ControlModifier) {
-                        gridView.host.closeContextMenu()
-                        gridView.host.toggleMarkItem(gridTile.modelData)
+                        gridView.host.closeContextMenu();
+                        gridView.host.toggleMarkItem(gridTile.modelData);
                     } else {
-                        gridView.host.closeContextMenu()
+                        gridView.host.closeContextMenu();
                     }
                 }
-                onDoubleClicked: gridView.host.activateItem(gridTile.modelData)
-            }
-
-            // Ленивый контекстный pill студий
-            Loader {
-                anchors.horizontalCenter: parent.horizontalCenter
-                anchors.top: parent.top
-                anchors.topMargin: 4
-                z: 10
-                active: gridTile.hoverPillVisible && gridTile.hoverOptions.length > 0
-                sourceComponent: Component {
-                    Rectangle {
-                        width: Math.min(gridTile.width - 14, gridPillRow.implicitWidth + 8)
-                        height: 22
-                        radius: gridView.host.r8
-                        color: gridView.host.cBg92
-                        border.width: 1
-                        border.color: gridView.host.cAccent55
-                        clip: true
-
-                        Row {
-                            id: gridPillRow
-                            anchors.centerIn: parent
-                            spacing: 3
-                            Repeater {
-                                model: gridTile.hoverOptions
-                                delegate: Rectangle {
-                                    id: gOptChip
-                                    required property var modelData
-                                    height: 16
-                                    width: gOptTxt.implicitWidth + 8
-                                    radius: gridView.host.r6
-                                    color: gOptM.containsMouse ? gridView.host.accent : gridView.host.cAccent16
-
-                                    Text {
-                                        id: gOptTxt
-                                        anchors.centerIn: parent
-                                        text: (gOptChip.modelData.icon || "") + " " + (gOptChip.modelData.shortLabel || "")
-                                        textFormat: Text.PlainText
-                                        font.family: gridView.host.fontMono
-                                        font.pixelSize: gridView.host.fs8
-                                        font.bold: true
-                                        color: gOptM.containsMouse ? gridView.host.cOnAccent : gridView.host.cText
-                                    }
-                                    MouseArea {
-                                        id: gOptM
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: (mouse) => {
-                                            mouse.accepted = true
-                                            gridView.host.runHoverOption(gOptChip.modelData, gridTile.modelData)
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                // 2 clicks LMB -> enter folder OR open file directly in Runeforge CodeEditor!
+                onDoubleClicked: (mouse) => {
+                    if (mouse.button === Qt.LeftButton) {
+                        gridView.host.activateItem(gridTile.modelData);
                     }
                 }
             }

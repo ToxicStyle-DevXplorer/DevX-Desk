@@ -1,302 +1,26 @@
 pragma ComponentBehavior: Bound
+// =========================================================================
+// [UI] FILE MANAGER TOP BAR — Runeforge Guild Two-Row Wooden Toolbar
+// Row 1: ← → ↑ nav, Places toggle, tabs, curled parchment scroll path, search
+// Row 2: New Folder, New Document, Loot/Paste, Incinerate, Sort, View, Tools
+// Preserves `readonly property alias searchInput: searchInput` contract.
+// =========================================================================
 import QtQuick
 import QtQuick.Layouts
-import "../../../../components/Shared"
 
-RowLayout {
+ColumnLayout {
     id: topBarRoot
     required property var host
     required property var keyFocusTarget
     readonly property alias searchInput: searchInput
 
     Layout.fillWidth: true
+    Layout.preferredHeight: 88
+    Layout.leftMargin: 36
+    Layout.rightMargin: 36
     spacing: 8
 
-    WindowControls_UI {
-        showWindowControls: topBarRoot.host.showWindowControls
-        windowClass: "devx-filemanager"
-        windowTitle: "File Manager"
-        styleModuleId: "file-manager"
-        styleModuleTitle: "File Manager"
-        isMaximized: topBarRoot.host.winMaximized
-        onMinimizeRequested: topBarRoot.host.open = false
-        onMaximizeToggled: topBarRoot.host.toggleWinMaximize()
-        onCloseRequested: topBarRoot.host.open = false
-    }
-
-    FileManagerTopIconPill_UI {
-        host: topBarRoot.host
-        iconText: "\uf060"
-        enabledState: topBarRoot.host.canGoBack
-        onClicked: topBarRoot.host.goBack()
-    }
-
-    FileManagerTopIconPill_UI {
-        host: topBarRoot.host
-        iconText: "\uf061"
-        enabledState: topBarRoot.host.canGoForward
-        onClicked: topBarRoot.host.goForward()
-    }
-
-    FileManagerTopIconPill_UI {
-        host: topBarRoot.host
-        iconText: "\uf062"
-        enabledState: topBarRoot.host.parentPath !== ""
-        onClicked: topBarRoot.host.loadDirectory(topBarRoot.host.parentPath, true, -1, "push")
-    }
-
-    // Вкладки-тома (VOL.01 / VOL.02 / ...) + кнопка «+»
-    Rectangle {
-        Layout.preferredWidth: Math.min(340, Math.max(132, tabsRow.implicitWidth + 16))
-        Layout.preferredHeight: 38
-        radius: topBarRoot.host.r19
-        color: topBarRoot.host.cSurf58
-        border.width: 1
-        border.color: topBarRoot.host.cText08
-        clip: true
-
-        Flickable {
-            id: tabsFlick
-            anchors.fill: parent
-            anchors.leftMargin: 6
-            anchors.rightMargin: 6
-            contentWidth: tabsRow.implicitWidth
-            contentHeight: height
-            clip: true
-            flickableDirection: Flickable.HorizontalFlick
-            boundsBehavior: Flickable.StopAtBounds
-            pixelAligned: true
-            interactive: contentWidth > width
-
-            WheelHandler {
-                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-                onWheel: (wheel) => {
-                    if (tabsFlick.contentWidth <= tabsFlick.width) return
-                    const delta = wheel.angleDelta.y !== 0 ? wheel.angleDelta.y : wheel.angleDelta.x
-                    tabsFlick.contentX = Math.max(0, Math.min(tabsFlick.contentWidth - tabsFlick.width, tabsFlick.contentX - delta * 0.5))
-                    wheel.accepted = true
-                }
-            }
-
-            Row {
-                id: tabsRow
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: 5
-
-                Repeater {
-                    model: topBarRoot.host.tabs
-                    delegate: Rectangle {
-                        id: tabPill
-                        required property int index
-                        required property var modelData
-                        readonly property bool isCurrent: index === topBarRoot.host.activeTabIndex
-                        readonly property string volNum: topBarRoot.host.pad2(index + 1)
-                        readonly property string tabLabel: {
-                            const p = (modelData && modelData.path) ? modelData.path : ""
-                            if (p === "" || p === topBarRoot.host.homeDir) return "~"
-                            if (p === "/") return "/"
-                            const parts = p.split("/").filter(s => s.length > 0)
-                            return parts.length > 0 ? parts[parts.length - 1] : p
-                        }
-
-                        height: 28
-                        width: Math.min(138, tabInner.implicitWidth + 16)
-                        radius: topBarRoot.host.r14
-                        color: isCurrent ? topBarRoot.host.accent
-                             : (tabM.containsMouse ? topBarRoot.host.cAccent16 : topBarRoot.host.cText06)
-                        border.width: isCurrent ? 0 : 1
-                        border.color: tabM.containsMouse ? topBarRoot.host.accent : topBarRoot.host.cText08
-                        scale: tabM.pressed ? 0.94 : ((topBarRoot.host.hoverFx && tabM.containsMouse && !isCurrent) ? 1.03 : 1.0)
-                        Behavior on color { enabled: !topBarRoot.host.perfMode; ColorAnimation { duration: topBarRoot.host.dur(140) } }
-                        Behavior on scale { enabled: !topBarRoot.host.perfMode; NumberAnimation { duration: topBarRoot.host.dur(130); easing.type: topBarRoot.host.easeEmph } }
-
-                        Row {
-                            id: tabInner
-                            anchors.centerIn: parent
-                            spacing: 5
-
-                            Text {
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: "V" + tabPill.volNum
-                                textFormat: Text.PlainText
-                                color: tabPill.isCurrent ? topBarRoot.host.cOnAccent : topBarRoot.host.accent
-                                font.family: topBarRoot.host.fontMono
-                                font.pixelSize: topBarRoot.host.fs9
-                                font.bold: true
-                            }
-                            Text {
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: Math.min(implicitWidth, 62)
-                                elide: Text.ElideRight
-                                text: tabPill.tabLabel
-                                textFormat: Text.PlainText
-                                color: tabPill.isCurrent ? topBarRoot.host.cOnAccent : topBarRoot.host.cText
-                                font.family: topBarRoot.host.fontUi
-                                font.pixelSize: topBarRoot.host.fs11
-                                font.weight: tabPill.isCurrent ? Font.Bold : Font.Medium
-                            }
-                            Rectangle {
-                                visible: topBarRoot.host.tabs.length > 1
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: 16; height: 16; radius: 8
-                                color: closeTabM.containsMouse
-                                       ? (tabPill.isCurrent ? Qt.rgba(0, 0, 0, 0.22) : topBarRoot.host.cDanger22)
-                                       : "transparent"
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: "\uf00d"
-                                    textFormat: Text.PlainText
-                                    color: closeTabM.containsMouse
-                                           ? (tabPill.isCurrent ? topBarRoot.host.cOnAccent : topBarRoot.host.cDanger)
-                                           : (tabPill.isCurrent ? topBarRoot.host.cOnAccent : topBarRoot.host.cTextDim)
-                                    font.family: topBarRoot.host.fontMono
-                                    font.pixelSize: topBarRoot.host.fs8
-                                }
-                                MouseArea {
-                                    id: closeTabM
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: (mouse) => {
-                                        mouse.accepted = true
-                                        topBarRoot.host.closeTab(tabPill.index)
-                                    }
-                                }
-                            }
-                        }
-
-                        MouseArea {
-                            id: tabM
-                            anchors.fill: parent
-                            z: -1
-                            hoverEnabled: true
-                            acceptedButtons: Qt.LeftButton | Qt.MiddleButton
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: (mouse) => {
-                                if (mouse.button === Qt.MiddleButton) topBarRoot.host.closeTab(tabPill.index)
-                                else topBarRoot.host.switchToTab(tabPill.index)
-                            }
-                        }
-                    }
-                }
-
-                Rectangle {
-                    width: 28; height: 28; radius: topBarRoot.host.r14
-                    color: addTabM.containsMouse ? topBarRoot.host.cAccent18 : topBarRoot.host.cText06
-                    border.width: 1
-                    border.color: addTabM.containsMouse ? topBarRoot.host.accent : topBarRoot.host.cText08
-                    scale: addTabM.pressed ? 0.90 : ((topBarRoot.host.hoverFx && addTabM.containsMouse) ? 1.05 : 1.0)
-                    Behavior on color { enabled: !topBarRoot.host.perfMode; ColorAnimation { duration: topBarRoot.host.dur(140) } }
-                    Behavior on scale { enabled: !topBarRoot.host.perfMode; NumberAnimation { duration: topBarRoot.host.dur(130); easing.type: topBarRoot.host.easeEmph } }
-
-                    Text {
-                        anchors.centerIn: parent
-                        text: "\uf067"
-                        textFormat: Text.PlainText
-                        color: addTabM.containsMouse ? topBarRoot.host.accent : topBarRoot.host.cText
-                        font.family: topBarRoot.host.fontMono
-                        font.pixelSize: topBarRoot.host.fs10
-                    }
-                    MouseArea {
-                        id: addTabM
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: topBarRoot.host.newTab()
-                    }
-                }
-            }
-        }
-    }
-
-    // Хлебные крошки пути
-    Rectangle {
-        Layout.fillWidth: true
-        Layout.preferredHeight: 38
-        radius: topBarRoot.host.r19
-        color: topBarRoot.host.cSurf58
-        border.width: 1
-        border.color: topBarRoot.host.cText08
-        clip: true
-
-        Flickable {
-            id: crumbsFlick
-            anchors.fill: parent
-            anchors.leftMargin: 10
-            anchors.rightMargin: 10
-            contentWidth: crumbsRow.implicitWidth
-            contentHeight: height
-            clip: true
-            flickableDirection: Flickable.HorizontalFlick
-            boundsBehavior: Flickable.StopAtBounds
-            pixelAligned: true
-            interactive: contentWidth > width
-            onContentWidthChanged: {
-                if (contentWidth > width) contentX = contentWidth - width
-            }
-
-            Row {
-                id: crumbsRow
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: 4
-
-                Repeater {
-                    model: topBarRoot.host.pathSegs
-                    delegate: Row {
-                        id: crumbItem
-                        required property int index
-                        required property var modelData
-                        spacing: 4
-                        readonly property bool isLast: index === topBarRoot.host.pathSegs.length - 1
-
-                        Text {
-                            visible: crumbItem.index > 0
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: "\uf105"
-                            textFormat: Text.PlainText
-                            color: topBarRoot.host.cTextDim
-                            font.family: topBarRoot.host.fontMono
-                            font.pixelSize: topBarRoot.host.fs10
-                            opacity: 0.65
-                        }
-                        Rectangle {
-                            height: 26
-                            width: crumbLbl.implicitWidth + 16
-                            radius: topBarRoot.host.r12
-                            color: crumbItem.isLast ? topBarRoot.host.cAccent18
-                                 : (crumbM.containsMouse ? topBarRoot.host.cText10 : "transparent")
-                            Behavior on color { enabled: !topBarRoot.host.perfMode; ColorAnimation { duration: topBarRoot.host.dur(130) } }
-
-                            Text {
-                                id: crumbLbl
-                                anchors.centerIn: parent
-                                text: crumbItem.modelData.label
-                                textFormat: Text.PlainText
-                                color: crumbItem.isLast ? topBarRoot.host.accent : topBarRoot.host.cText
-                                font.family: topBarRoot.host.fontUi
-                                font.pixelSize: topBarRoot.host.fs12
-                                font.weight: crumbItem.isLast ? Font.Bold : Font.Medium
-                            }
-                            MouseArea {
-                                id: crumbM
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: {
-                                    if (!crumbItem.isLast) {
-                                        topBarRoot.host.searchQuery = ""
-                                        topBarRoot.host.loadDirectory(crumbItem.modelData.path, true, -1, "push")
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    // Поиск / фильтр (55ms debounce на больших папках)
+    // Debounce timer for large directories
     Timer {
         id: searchDebounceTimer
         interval: 55
@@ -304,240 +28,526 @@ RowLayout {
         onTriggered: topBarRoot.host.applyFilter()
     }
 
-    Rectangle {
-        Layout.preferredWidth: 185
-        Layout.preferredHeight: 38
-        radius: topBarRoot.host.r19
-        color: topBarRoot.host.cSurf65
-        border.width: searchInput.activeFocus ? 2 : 1
-        border.color: searchInput.activeFocus ? topBarRoot.host.accent : topBarRoot.host.cText08
-        Behavior on border.color { enabled: !topBarRoot.host.perfMode; ColorAnimation { duration: topBarRoot.host.dur(140) } }
+    // --- ROW 1: Nav Arrows, Places/Tabs, Unrolled Breadcrumb Scroll, Search ---
+    RowLayout {
+        Layout.fillWidth: true
+        Layout.preferredHeight: 36
+        spacing: 7
 
-        RowLayout {
-            anchors.fill: parent
-            anchors.leftMargin: 12
-            anchors.rightMargin: 10
-            spacing: 6
+        // Navigation arrows (← → ↑)
+        GuildNavSquareBtn {
+            glyph: "←"
+            enabledState: topBarRoot.host.canGoBack
+            onTriggered: topBarRoot.host.goBack()
+        }
+        GuildNavSquareBtn {
+            glyph: "→"
+            enabledState: topBarRoot.host.canGoForward
+            onTriggered: topBarRoot.host.goForward()
+        }
+        GuildNavSquareBtn {
+            glyph: "↑"
+            enabledState: topBarRoot.host.parentPath !== ""
+            onTriggered: topBarRoot.host.loadDirectory(topBarRoot.host.parentPath, true, -1, "push")
+        }
 
-            Text {
-                text: "\uf002"
-                textFormat: Text.PlainText
-                color: searchInput.activeFocus ? topBarRoot.host.accent : topBarRoot.host.cTextDim
-                font.family: topBarRoot.host.fontMono
-                font.pixelSize: topBarRoot.host.fs11
+        // Toggle Places/Cloud Sidebar drawer
+        GuildParchmentBtn {
+            label: "Places"
+            iconGlyph: "\uf015"
+            active: topBarRoot.host.showSidebar
+            onTriggered: topBarRoot.host.showSidebar = !topBarRoot.host.showSidebar
+        }
+
+        // Unrolled Parchment Scroll Breadcrumb Bar
+        Item {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 34
+
+            // Left curled scroll roll cap
+            Rectangle {
+                x: -4; y: 2; width: 10; height: 30; radius: 2
+                color: "#DFC89A"; border.width: 2; border.color: "#5E3B22"
+                Rectangle { x: 2; y: 2; width: 2; height: 22; color: "#F6ECD5" }
             }
-
-            TextInput {
-                id: searchInput
-                Layout.fillWidth: true
-                text: topBarRoot.host.searchQuery
-                color: topBarRoot.host.cText
-                font.family: topBarRoot.host.fontUi
-                font.pixelSize: topBarRoot.host.fs12
-                selectionColor: topBarRoot.host.accent
-                selectedTextColor: topBarRoot.host.cOnAccent
-                selectByMouse: true
-                clip: true
-
-                onActiveFocusChanged: {
-                    if (activeFocus) topBarRoot.host.triggerTerritoryExpansion("TERRITORY // SEARCH", "領域展開!")
-                }
-                onTextChanged: {
-                    if (topBarRoot.host._restoringTab) return
-                    if (topBarRoot.host.searchQuery !== text) {
-                        topBarRoot.host.searchQuery = text
-                        if (topBarRoot.host.allItems.length > 80) searchDebounceTimer.restart()
-                        else { searchDebounceTimer.stop(); topBarRoot.host.applyFilter() }
-                    }
-                }
-                Keys.onPressed: (event) => {
-                    if (topBarRoot.host.handleNavAndTabShortcut(event)) return
-
-                    if (event.key === Qt.Key_F2) {
-                        topBarRoot.host.startAction("rename"); event.accepted = true
-                    } else if (event.key === Qt.Key_Down) {
-                        if (topBarRoot.host.selectedIndex < topBarRoot.host.filteredItems.length - 1) {
-                            topBarRoot.host.selectedIndex++
-                            topBarRoot.host.schedulePreview()
-                        }
-                        event.accepted = true
-                    } else if (event.key === Qt.Key_Up) {
-                        if (topBarRoot.host.selectedIndex > 0) {
-                            topBarRoot.host.selectedIndex--
-                            topBarRoot.host.schedulePreview()
-                        }
-                        event.accepted = true
-                    } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-                        if (topBarRoot.host.actionMode === "trash") topBarRoot.host.commitAction()
-                        else topBarRoot.host.activateItem(topBarRoot.host.selectedItem)
-                        event.accepted = true
-                    } else if (event.key === Qt.Key_Escape) {
-                        if (topBarRoot.host.actionMode !== "") {
-                            topBarRoot.host.actionMode = ""
-                        } else if (topBarRoot.host.searchQuery !== "") {
-                            topBarRoot.host.searchQuery = ""
-                            searchDebounceTimer.stop()
-                            topBarRoot.host.applyFilter()
-                        }
-                        if (topBarRoot.keyFocusTarget) topBarRoot.keyFocusTarget.forceActiveFocus()
-                        event.accepted = true
-                    }
-                }
-
-                Text {
-                    visible: searchInput.text === "" && !searchInput.activeFocus
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: "Filter (/)"
-                    textFormat: Text.PlainText
-                    color: topBarRoot.host.cTextDim
-                    opacity: 0.7
-                    font.family: topBarRoot.host.fontUi
-                    font.pixelSize: topBarRoot.host.fs12
-                }
+            // Right curled scroll roll cap
+            Rectangle {
+                x: parent.width - 6; y: 2; width: 10; height: 30; radius: 2
+                color: "#DFC89A"; border.width: 2; border.color: "#5E3B22"
+                Rectangle { x: 2; y: 2; width: 2; height: 22; color: "#F6ECD5" }
             }
 
             Rectangle {
-                visible: topBarRoot.host.searchQuery !== ""
-                Layout.preferredWidth: 20
-                Layout.preferredHeight: 20
-                radius: 10
-                color: clrSearchM.containsMouse ? topBarRoot.host.cAccent25 : topBarRoot.host.cText08
-                Text {
-                    anchors.centerIn: parent
-                    text: "\uf00d"
-                    textFormat: Text.PlainText
-                    font.family: topBarRoot.host.fontMono
-                    font.pixelSize: topBarRoot.host.fs9
-                    color: clrSearchM.containsMouse ? topBarRoot.host.accent : topBarRoot.host.cTextDim
-                }
-                MouseArea {
-                    id: clrSearchM
+                anchors.fill: parent
+                color: "#EFE0BE"
+                border.width: 2
+                border.color: "#6E4920"
+
+                Rectangle {
                     anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: {
-                        topBarRoot.host.searchQuery = ""
-                        searchDebounceTimer.stop()
-                        topBarRoot.host.applyFilter()
-                        if (topBarRoot.keyFocusTarget) topBarRoot.keyFocusTarget.forceActiveFocus()
+                    anchors.margins: 1
+                    color: "transparent"
+                    border.width: 1
+                    border.color: "#F8F0DC"
+                    opacity: 0.55
+                }
+
+                Flickable {
+                    id: crumbsFlick
+                    anchors.fill: parent
+                    anchors.leftMargin: 12
+                    anchors.rightMargin: 12
+                    contentWidth: crumbsRow.implicitWidth
+                    contentHeight: height
+                    clip: true
+                    flickableDirection: Flickable.HorizontalFlick
+                    boundsBehavior: Flickable.StopAtBounds
+                    pixelAligned: true
+                    interactive: contentWidth > width
+                    onContentWidthChanged: {
+                        if (contentWidth > width) contentX = contentWidth - width;
+                    }
+
+                    Row {
+                        id: crumbsRow
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 4
+
+                        Repeater {
+                            model: topBarRoot.host.pathSegs
+                            delegate: Row {
+                                id: crumbItem
+                                required property int index
+                                required property var modelData
+                                spacing: 4
+                                readonly property bool isLast: index === topBarRoot.host.pathSegs.length - 1
+
+                                Text {
+                                    visible: crumbItem.index > 0
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: ">"
+                                    textFormat: Text.PlainText
+                                    renderType: Text.QtRendering
+                                    color: "#8C6130"
+                                    font.family: topBarRoot.host.fontMono
+                                    font.pixelSize: 11
+                                    font.bold: true
+                                }
+                                Rectangle {
+                                    height: 24
+                                    width: Math.round(crumbLbl.implicitWidth + 10)
+                                    radius: 2
+                                    color: crumbM.containsMouse ? "#DEC89A" : "transparent"
+
+                                    Text {
+                                        id: crumbLbl
+                                        anchors.centerIn: parent
+                                        text: crumbItem.modelData.label
+                                        textFormat: Text.PlainText
+                                        renderType: Text.QtRendering
+                                        color: crumbItem.isLast ? "#26160B" : "#4E341C"
+                                        font.family: topBarRoot.host.fontUi
+                                        font.pixelSize: 12
+                                        font.bold: crumbItem.isLast
+                                    }
+                                    MouseArea {
+                                        id: crumbM
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            if (!crumbItem.isLast) {
+                                                topBarRoot.host.searchQuery = "";
+                                                topBarRoot.host.loadDirectory(crumbItem.modelData.path, true, -1, "push");
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
-    }
 
-    // Сортировка
-    Rectangle {
-        Layout.preferredWidth: 72
-        Layout.preferredHeight: 38
-        radius: topBarRoot.host.r19
-        color: sortMouse.containsMouse ? topBarRoot.host.cAccent16 : topBarRoot.host.cSurf65
-        border.width: 1
-        border.color: sortMouse.containsMouse ? topBarRoot.host.accent : topBarRoot.host.cText08
-        scale: sortMouse.pressed ? 0.94 : ((topBarRoot.host.hoverFx && sortMouse.containsMouse) ? 1.04 : 1.0)
-        Behavior on color { enabled: !topBarRoot.host.perfMode; ColorAnimation { duration: topBarRoot.host.dur(140) } }
-        Behavior on border.color { enabled: !topBarRoot.host.perfMode; ColorAnimation { duration: topBarRoot.host.dur(140) } }
-        Behavior on scale { enabled: !topBarRoot.host.perfMode; NumberAnimation { duration: topBarRoot.host.dur(140); easing.type: topBarRoot.host.easeEmph; easing.overshoot: topBarRoot.host.overshoot } }
+        // Framed Parchment Search Box
+        Rectangle {
+            Layout.preferredWidth: 224
+            Layout.preferredHeight: 34
+            color: "#F3E7CC"
+            border.width: 2
+            border.color: searchInput.activeFocus ? "#E3B866" : "#7D582E"
 
-        Text {
-            anchors.centerIn: parent
-            text: topBarRoot.host.sortBy.toUpperCase()
-            textFormat: Text.PlainText
-            color: sortMouse.containsMouse ? topBarRoot.host.accent : topBarRoot.host.cText
-            font.family: topBarRoot.host.fontUi
-            font.pixelSize: topBarRoot.host.fs11
-            font.bold: true
-        }
-        MouseArea {
-            id: sortMouse
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            onClicked: {
-                topBarRoot.host.sortBy = topBarRoot.host.sortBy === "name" ? "mtime" : (topBarRoot.host.sortBy === "mtime" ? "size" : "name")
-                topBarRoot.host.triggerSfx("シュッ!", false)
-                topBarRoot.host.loadDirectory(topBarRoot.host.currentPath, false, 1, "none")
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: 1
+                color: "transparent"
+                border.width: 1
+                border.color: "#C99955"
+                opacity: 0.65
+            }
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 10
+                anchors.rightMargin: 8
+                spacing: 6
+
+                Connections {
+                    target: topBarRoot.host
+                    function onSearchQueryChanged() {
+                        if (searchInput.text !== topBarRoot.host.searchQuery) {
+                            searchInput.text = topBarRoot.host.searchQuery;
+                        }
+                    }
+                }
+
+                TextInput {
+                    id: searchInput
+                    Layout.fillWidth: true
+                    color: "#26160B"
+                    font.family: topBarRoot.host.fontUi
+                    font.pixelSize: 12
+                    selectionColor: "#C99955"
+                    selectedTextColor: "#26160B"
+                    selectByMouse: true
+                    clip: true
+                    renderType: Text.QtRendering
+
+                    onTextChanged: {
+                        if (topBarRoot.host._restoringTab) return;
+                        if (topBarRoot.host.searchQuery !== text) {
+                            topBarRoot.host.searchQuery = text;
+                            if (topBarRoot.host.allItems.length > 80) searchDebounceTimer.restart();
+                            else { searchDebounceTimer.stop(); topBarRoot.host.applyFilter(); }
+                        }
+                    }
+                    Keys.onPressed: (event) => {
+                        if (topBarRoot.host.handleNavAndTabShortcut(event)) return;
+
+                        if (event.key === Qt.Key_F2) {
+                            topBarRoot.host.startAction("rename"); event.accepted = true;
+                        } else if (event.key === Qt.Key_Down) {
+                            if (topBarRoot.host.selectedIndex < topBarRoot.host.filteredItems.length - 1) {
+                                topBarRoot.host.selectedIndex++;
+                                topBarRoot.host.schedulePreview();
+                            }
+                            event.accepted = true;
+                        } else if (event.key === Qt.Key_Up) {
+                            if (topBarRoot.host.selectedIndex > 0) {
+                                topBarRoot.host.selectedIndex--;
+                                topBarRoot.host.schedulePreview();
+                            }
+                            event.accepted = true;
+                        } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                            if (topBarRoot.host.actionMode === "trash") topBarRoot.host.commitAction();
+                            else topBarRoot.host.activateItem(topBarRoot.host.selectedItem);
+                            event.accepted = true;
+                        } else if (event.key === Qt.Key_Escape) {
+                            if (topBarRoot.host.actionMode !== "") {
+                                topBarRoot.host.actionMode = "";
+                            } else if (topBarRoot.host.searchQuery !== "") {
+                                topBarRoot.host.searchQuery = "";
+                                searchDebounceTimer.stop();
+                                topBarRoot.host.applyFilter();
+                            }
+                            if (topBarRoot.keyFocusTarget) topBarRoot.keyFocusTarget.forceActiveFocus();
+                            event.accepted = true;
+                        }
+                    }
+
+                    Text {
+                        visible: searchInput.text === "" && !searchInput.activeFocus
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: "Search Guild Archives..."
+                        textFormat: Text.PlainText
+                        renderType: Text.QtRendering
+                        color: "#7D6247"
+                        font.family: topBarRoot.host.fontUi
+                        font.pixelSize: 11
+                    }
+                }
+
+                // Clear ×
+                Text {
+                    visible: topBarRoot.host.searchQuery !== ""
+                    text: "×"
+                    textFormat: Text.PlainText
+                    renderType: Text.QtRendering
+                    color: clrM.containsMouse ? "#9B2C24" : "#6E4920"
+                    font.family: topBarRoot.host.fontMono
+                    font.pixelSize: 14
+                    font.bold: true
+                    MouseArea {
+                        id: clrM
+                        anchors.fill: parent
+                        anchors.margins: -3
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            topBarRoot.host.searchQuery = "";
+                            searchDebounceTimer.stop();
+                            topBarRoot.host.applyFilter();
+                            if (topBarRoot.keyFocusTarget) topBarRoot.keyFocusTarget.forceActiveFocus();
+                        }
+                    }
+                }
+
+                // Magnifier glyph
+                Text {
+                    text: "\uf002"
+                    textFormat: Text.PlainText
+                    renderType: Text.QtRendering
+                    color: searchInput.activeFocus ? "#9E723C" : "#5E4229"
+                    font.family: topBarRoot.host.fontMono
+                    font.pixelSize: 12
+                }
             }
         }
     }
 
-    // Скрытые файлы
-    FileManagerTopIconPill_UI {
-        host: topBarRoot.host
-        iconText: topBarRoot.host.showHidden ? "\uf06e" : "\uf070"
-        activeState: topBarRoot.host.showHidden
-        onClicked: {
-            topBarRoot.host.showHidden = !topBarRoot.host.showHidden
-            topBarRoot.host.loadDirectory(topBarRoot.host.currentPath, false, 1, "none")
+    // --- ROW 2: Guild Action Buttons, Compact Tabs, Sort & View Controls ---
+    RowLayout {
+        Layout.fillWidth: true
+        Layout.preferredHeight: 32
+        spacing: 7
+
+        GuildParchmentBtn {
+            label: "New Folder"
+            iconGlyph: "\uf07b"
+            onTriggered: topBarRoot.host.startAction("mkdir")
+        }
+        GuildParchmentBtn {
+            label: "New Document"
+            iconGlyph: "\uf15c"
+            onTriggered: topBarRoot.host.startAction("mkfile")
+        }
+        GuildParchmentBtn {
+            label: topBarRoot.host.clipboardPaths.length > 0
+                   ? ("Paste (" + topBarRoot.host.clipboardPaths.length + ")")
+                   : "Loot / Paste"
+            iconGlyph: "\uf0ea"
+            active: topBarRoot.host.clipboardPaths.length > 0
+            onTriggered: {
+                if (topBarRoot.host.clipboardPaths.length > 0) topBarRoot.host.pasteClipboard();
+                else topBarRoot.host.pasteFromSystemClipboard();
+            }
+        }
+        GuildParchmentBtn {
+            label: "Delete / Incinerate"
+            iconGlyph: "\uf06d"
+            iconColor: "#C84336"
+            dangerHover: true
+            onTriggered: topBarRoot.host.startAction("trash")
+        }
+
+        // Compact Tabs switcher inline
+        Flickable {
+            visible: topBarRoot.host.tabs.length > 1
+            Layout.fillWidth: true
+            Layout.maximumWidth: 240
+            Layout.preferredHeight: 28
+            contentWidth: miniTabsRow.implicitWidth
+            contentHeight: height
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            interactive: contentWidth > width
+
+            Row {
+                id: miniTabsRow
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 4
+
+                Repeater {
+                    model: topBarRoot.host.tabs
+                    delegate: Rectangle {
+                        id: mtPill
+                        required property int index
+                        required property var modelData
+                        readonly property bool isCur: index === topBarRoot.host.activeTabIndex
+                        height: 24
+                        width: Math.round(mtTxt.implicitWidth + 14)
+                        color: isCur ? "#C99955" : "#DFC89A"
+                        border.width: 1
+                        border.color: isCur ? "#4B3019" : "#7D582E"
+
+                        Text {
+                            id: mtTxt
+                            anchors.centerIn: parent
+                            text: "V" + topBarRoot.host.pad2(mtPill.index + 1)
+                            textFormat: Text.PlainText
+                            renderType: Text.QtRendering
+                            color: "#26160B"
+                            font.family: topBarRoot.host.fontMono
+                            font.pixelSize: 10
+                            font.bold: mtPill.isCur
+                        }
+                        MouseArea {
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            acceptedButtons: Qt.LeftButton | Qt.MiddleButton
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: (m) => {
+                                if (m.button === Qt.MiddleButton) topBarRoot.host.closeTab(mtPill.index);
+                                else topBarRoot.host.switchToTab(mtPill.index);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // '+' tab button
+        GuildParchmentBtn {
+            label: "+"
+            onTriggered: topBarRoot.host.newTab()
+        }
+
+        Item { Layout.fillWidth: true }
+
+        // Sort toggle
+        GuildParchmentBtn {
+            readonly property string sortLabel: topBarRoot.host.sortBy === "mtime"
+                                                ? "Date Modified"
+                                                : (topBarRoot.host.sortBy === "size" ? "Size" : "Name")
+            label: "Sort by: " + sortLabel + " ▾"
+            onTriggered: {
+                topBarRoot.host.sortBy = topBarRoot.host.sortBy === "name"
+                                         ? "mtime"
+                                         : (topBarRoot.host.sortBy === "mtime" ? "size" : "name");
+                topBarRoot.host.loadDirectory(topBarRoot.host.currentPath, false, 1, "none");
+            }
+        }
+
+        // View Grid / List toggle
+        GuildParchmentBtn {
+            label: topBarRoot.host.gridView ? "View: Grid" : "View: List"
+            iconGlyph: topBarRoot.host.gridView ? "\uf009" : "\uf03a"
+            onTriggered: {
+                topBarRoot.host.gridView = !topBarRoot.host.gridView;
+                topBarRoot.host.triggerReveal(1);
+            }
+        }
+
+        // Show hidden toggle
+        GuildParchmentBtn {
+            label: ""
+            iconGlyph: topBarRoot.host.showHidden ? "\uf06e" : "\uf070"
+            active: topBarRoot.host.showHidden
+            onTriggered: {
+                topBarRoot.host.showHidden = !topBarRoot.host.showHidden;
+                topBarRoot.host.loadDirectory(topBarRoot.host.currentPath, false, 1, "none");
+            }
         }
     }
 
-    // Grid / List
-    FileManagerTopIconPill_UI {
-        host: topBarRoot.host
-        iconText: topBarRoot.host.gridView ? "\uf03a" : "\uf009"
-        onClicked: {
-            topBarRoot.host.gridView = !topBarRoot.host.gridView
-            topBarRoot.host.triggerReveal(1)
-            topBarRoot.host.triggerSfx("バサッ!", false)
+    component GuildNavSquareBtn: Rectangle {
+        id: nb
+        property string glyph: ""
+        property bool enabledState: true
+        signal triggered()
+
+        Layout.preferredWidth: 34
+        Layout.preferredHeight: 34
+        color: !enabledState ? "#B8A07A" : (nbMa.containsMouse ? "#F8EED8" : "#EFE0BE")
+        border.width: 2
+        border.color: nbMa.containsMouse && enabledState ? "#9E723C" : "#6E4920"
+        opacity: enabledState ? 1.0 : 0.65
+
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: 1
+            color: "transparent"
+            border.width: 1
+            border.color: "#FFF7E2"
+            opacity: 0.45
+        }
+
+        Text {
+            anchors.centerIn: parent
+            text: nb.glyph
+            textFormat: Text.PlainText
+            renderType: Text.QtRendering
+            color: "#342010"
+            font.family: topBarRoot.host.fontMono
+            font.pixelSize: 13
+            font.bold: true
+        }
+
+        MouseArea {
+            id: nbMa
+            anchors.fill: parent
+            hoverEnabled: true
+            enabled: nb.enabledState
+            cursorShape: nb.enabledState ? Qt.PointingHandCursor : Qt.ArrowCursor
+            onClicked: nb.triggered()
         }
     }
 
-    // Yazi
-    Rectangle {
-        Layout.preferredHeight: 38
-        Layout.preferredWidth: yaziRow.implicitWidth + 24
-        radius: topBarRoot.host.r19
-        color: yaziMouse.containsMouse ? topBarRoot.host.cAccent18 : topBarRoot.host.cSurf65
-        border.width: 1
-        border.color: yaziMouse.containsMouse ? topBarRoot.host.accent : topBarRoot.host.cText08
-        scale: yaziMouse.pressed ? 0.94 : ((topBarRoot.host.hoverFx && yaziMouse.containsMouse) ? 1.04 : 1.0)
-        Behavior on color { enabled: !topBarRoot.host.perfMode; ColorAnimation { duration: topBarRoot.host.dur(140) } }
-        Behavior on border.color { enabled: !topBarRoot.host.perfMode; ColorAnimation { duration: topBarRoot.host.dur(140) } }
-        Behavior on scale { enabled: !topBarRoot.host.perfMode; NumberAnimation { duration: topBarRoot.host.dur(140); easing.type: topBarRoot.host.easeEmph; easing.overshoot: topBarRoot.host.overshoot } }
+    component GuildParchmentBtn: Rectangle {
+        id: pb
+        property string label: ""
+        property string iconGlyph: ""
+        property color iconColor: "#5E4229"
+        property bool active: false
+        property bool dangerHover: false
+        signal triggered()
+
+        Layout.preferredHeight: 28
+        Layout.preferredWidth: Math.round(pbRow.implicitWidth + (pb.label !== "" ? 18 : 14))
+        color: pb.active
+               ? "#DEC18A"
+               : (pbMa.containsMouse ? (pb.dangerHover ? "#F0CFC5" : "#F8EED8") : "#EFE0BE")
+        border.width: 2
+        border.color: pb.active
+                      ? "#9E723C"
+                      : (pbMa.containsMouse && pb.dangerHover ? "#9B2C24" : "#6E4920")
+
+        Rectangle {
+            anchors.top: parent.top
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.margins: 1
+            height: 1
+            color: "#FFF8E6"
+            opacity: 0.7
+        }
 
         Row {
-            id: yaziRow
+            id: pbRow
             anchors.centerIn: parent
-            spacing: 6
-            Text { anchors.verticalCenter: parent.verticalCenter; text: "\uf120"; textFormat: Text.PlainText; color: topBarRoot.host.accent; font.family: topBarRoot.host.fontMono; font.pixelSize: topBarRoot.host.fs12 }
-            Text { anchors.verticalCenter: parent.verticalCenter; text: "Yazi"; textFormat: Text.PlainText; color: topBarRoot.host.cText; font.family: topBarRoot.host.fontUi; font.pixelSize: topBarRoot.host.fs12; font.weight: Font.Medium }
+            spacing: 5
+
+            Text {
+                visible: pb.iconGlyph !== ""
+                anchors.verticalCenter: parent.verticalCenter
+                text: pb.iconGlyph
+                textFormat: Text.PlainText
+                renderType: Text.QtRendering
+                color: pbMa.containsMouse && pb.dangerHover ? "#9B2C24" : pb.iconColor
+                font.family: topBarRoot.host.fontMono
+                font.pixelSize: 11
+            }
+
+            Text {
+                visible: pb.label !== ""
+                anchors.verticalCenter: parent.verticalCenter
+                text: pb.label
+                textFormat: Text.PlainText
+                renderType: Text.QtRendering
+                color: "#26160B"
+                font.family: topBarRoot.host.fontUi
+                font.pixelSize: 11
+                font.bold: pb.active
+            }
         }
+
         MouseArea {
-            id: yaziMouse
+            id: pbMa
             anchors.fill: parent
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
-            onClicked: topBarRoot.host.launchExternalWithPortal(["kitty", "-e", "yazi", topBarRoot.host.currentPath], "ドン!!")
-        }
-    }
-
-    // Thunar
-    Rectangle {
-        Layout.preferredHeight: 38
-        Layout.preferredWidth: thunarRow.implicitWidth + 24
-        radius: topBarRoot.host.r19
-        color: thunarMouse.containsMouse ? topBarRoot.host.cAccent18 : topBarRoot.host.cSurf65
-        border.width: 1
-        border.color: thunarMouse.containsMouse ? topBarRoot.host.accent : topBarRoot.host.cText08
-        scale: thunarMouse.pressed ? 0.94 : ((topBarRoot.host.hoverFx && thunarMouse.containsMouse) ? 1.04 : 1.0)
-        Behavior on color { enabled: !topBarRoot.host.perfMode; ColorAnimation { duration: topBarRoot.host.dur(140) } }
-        Behavior on border.color { enabled: !topBarRoot.host.perfMode; ColorAnimation { duration: topBarRoot.host.dur(140) } }
-        Behavior on scale { enabled: !topBarRoot.host.perfMode; NumberAnimation { duration: topBarRoot.host.dur(140); easing.type: topBarRoot.host.easeEmph; easing.overshoot: topBarRoot.host.overshoot } }
-
-        Row {
-            id: thunarRow
-            anchors.centerIn: parent
-            spacing: 6
-            Text { anchors.verticalCenter: parent.verticalCenter; text: "\uf07c"; textFormat: Text.PlainText; color: topBarRoot.host.accent; font.family: topBarRoot.host.fontMono; font.pixelSize: topBarRoot.host.fs12 }
-            Text { anchors.verticalCenter: parent.verticalCenter; text: "Thunar"; textFormat: Text.PlainText; color: topBarRoot.host.cText; font.family: topBarRoot.host.fontUi; font.pixelSize: topBarRoot.host.fs12; font.weight: Font.Medium }
-        }
-        MouseArea {
-            id: thunarMouse
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            onClicked: topBarRoot.host.launchExternalWithPortal(["thunar", topBarRoot.host.currentPath], "シュッ!")
+            onClicked: pb.triggered()
         }
     }
 }

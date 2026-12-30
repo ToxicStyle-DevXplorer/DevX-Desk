@@ -6,7 +6,6 @@ import Quickshell.Io
 import Quickshell.Wayland
 import "../../../../theme"
 import "../../../../services"
-import "../../../../components/Shared"
 
 PanelWindow {
     id: root
@@ -89,15 +88,7 @@ PanelWindow {
     readonly property bool isDark: colorMode === "dark" || (colorMode === "auto" && inRange(nowHour, autoDarkFrom, autoDarkTo))
     readonly property color baseAccent: (accentMode === "system" || (accentMode === "preset" && sty.id === "system")) ? Theme.accentPrimary
                                        : (accentMode === "custom" ? customAccent : sty.accent)
-    readonly property color accent: {
-        const c = baseAccent
-        const h = Math.max(0, c.hslHue), s = c.hslSaturation, l = c.hslLightness
-        if (dynamicColor) return Qt.hsla(h, Math.min(s, 0.75), isDark ? 0.78 : 0.40, 1)
-        if (!isDark && l > 0.48) return Qt.hsla(h, Math.min(0.85, Math.max(s, 0.50)), 0.40, 1.0)
-        if (sty.id === "system" && accentMode !== "custom") return c
-        if (isDark && l < 0.35) return Qt.hsla(h, s, 0.58, 1)
-        return c
-    }
+    readonly property color accent: "#C99955"
     readonly property var pal: {
         if (dynamicColor) {
             const h = Math.max(0, baseAccent.hslHue)
@@ -110,17 +101,19 @@ PanelWindow {
                       : (sty.light || { bg: "#f6f4ef", surface: "#fcfbf9", text: "#18181b", dim: "#686873" })
     }
 
-    readonly property color cBg: pal.bg
-    readonly property color cSurface: pal.surface
-    readonly property color cText: pal.text
-    readonly property color cTextDim: pal.dim
-    readonly property color cOnAccent: onColor(accent)
-    readonly property color cDanger: "#ef4444"
-    readonly property color cSuccess: "#22c55e"
-    readonly property color cCyan: "#05d9e8"
-    readonly property color cCrimson: "#ff2a6d"
-    readonly property color cGold: "#F59E0B"
-    readonly property color cMangaBorder: isDark ? Qt.rgba(1, 1, 1, 0.26) : Qt.rgba(0.06, 0.07, 0.10, 0.34)
+    readonly property color cBg: "#3B2314"
+    readonly property color cSurface: "#EFE0BE"
+    readonly property color cText: "#26160B"
+    readonly property color cTextDim: "#5E4229"
+    readonly property color cOnAccent: "#26160B"
+    readonly property color cDanger: "#9B2C24"
+    readonly property color cSuccess: "#3E7A38"
+    readonly property color cCyan: "#8C6130"
+    readonly property color cCrimson: "#9B2C24"
+    readonly property color cGold: "#D49B2A"
+    readonly property color cMangaBorder: "#7D582E"
+    readonly property color cAccentEff: "#C99955"
+    property bool showSidebar: false
 
     // Кэшированные полупрозрачные цвета (убирает сотни повторных Qt.alpha / glass)
     readonly property color cPanelBg: Qt.alpha(cBg, panelAlpha)
@@ -198,7 +191,7 @@ PanelWindow {
     readonly property real overshoot: mot.ov * overshootMul
     readonly property bool hoverFx: animHover && !perfMode && durMul > 0
     readonly property string tabKind: (!animTabs || perfMode || durMul <= 0) ? "none" : (tabAnimOverride !== "auto" ? tabAnimOverride : mot.tab)
-    readonly property bool fxHeavy: !perfMode && !reduceMotion && durMul > 0
+    readonly property bool fxHeavy: false
 
     function inRange(h, from, to) {
         if (from === to) return false
@@ -720,9 +713,49 @@ PanelWindow {
         return { x: Math.round((sw - w) * 0.5), y: Math.round((sh - h) * 0.5), width: w, height: h }
     }
 
-    function morphIntoEditor(item) {
+    function canOpenInCodeEditor(item) {
         if (!item || item.isDir) return false
-        if (!EditorService.isLikelyEditableFile(item.path, item.category)) return false
+        const cat = String(item.category || "").toLowerCase()
+        if (cat === "image" || cat === "video" || cat === "audio" || cat === "archive" || cat === "pdf") return false
+        if (EditorService.isLikelyEditableFile(item.path, item.category)) return true
+        return (item.size || 0) > 0 && (item.size || 0) < 1572864 && cat === "text"
+    }
+
+    function guildIconFor(item) {
+        if (!item) return Qt.resolvedUrl("assets/guild_scroll.png")
+        if (item.isDir) return Qt.resolvedUrl("assets/guild_folder.png")
+        const cat = String(item.category || "").toLowerCase()
+        if (cat === "image" || cat === "video" || cat === "audio") return Qt.resolvedUrl("assets/guild_map.png")
+        if (cat === "pdf" || cat === "archive") return Qt.resolvedUrl("assets/guild_bounty.png")
+        return Qt.resolvedUrl("assets/guild_scroll.png")
+    }
+
+    function folderCount() {
+        const list = filteredItems || []
+        let cnt = 0
+        for (let i = 0; i < list.length; i++) if (list[i] && list[i].isDir) cnt++
+        return cnt
+    }
+
+    function formatMtime(ts) {
+        const n = Number(ts) || 0
+        if (n <= 0) return "Unknown"
+        const d = new Date(n * 1000)
+        return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate())
+               + " " + pad2(d.getHours()) + ":" + pad2(d.getMinutes())
+    }
+
+    function currentFolderTitle() {
+        const p = String(currentPath || "")
+        if (p === "" || p === homeDir) return "Home"
+        if (p === "/") return "Root Archive"
+        const parts = p.split("/").filter(s => s.length > 0)
+        return parts.length > 0 ? parts[parts.length - 1] : p
+    }
+
+    function morphIntoEditor(item) {
+        if (!canOpenInCodeEditor(item)) return false
+        if (!Theme.isSlotEnabled("CodeEditor")) return false
         morphingToEditor = true
         EditorService.openFromFileManager(item.path, currentWindowRect(), currentPath)
         open = false
@@ -765,7 +798,7 @@ PanelWindow {
     property string parentPath: ""
     property bool showHidden: false
     property string sortBy: "name"
-    property bool gridView: false
+    property bool gridView: true
     property string searchQuery: ""
 
     property bool fmStateReady: false
@@ -1468,7 +1501,7 @@ PanelWindow {
         if (!item) return
         ctxMenuItem = item
         ctxMenuX = Math.max(12, Math.min(container.width - 232, xPos))
-        ctxMenuY = Math.max(12, Math.min(container.height - 230, yPos))
+        ctxMenuY = Math.max(12, Math.min(container.height - 270, yPos))
         ctxMenuOpen = true
     }
 
@@ -1509,17 +1542,16 @@ PanelWindow {
             Quickshell.execDetached(["mpv", item.path])
             return
         }
+        // 2 clicks LMB on any code/text/config/markdown/json file -> Runeforge CodeEditor!
+        if (morphIntoEditor(item)) {
+            return
+        }
         if (StudioRouter.openSmartFromFileManager(item.path, item.category, item.size || 0, currentWindowRect(), currentPath)) {
             morphingToEditor = true
             open = false
             return
         }
-        if (EditorService.isLikelyEditableFile(item.path, item.category)) {
-            morphIntoEditor(item)
-        } else {
-            triggerShuchusenImpact("ドン!!", false)
-            Quickshell.execDetached(["xdg-open", item.path])
-        }
+        Quickshell.execDetached(["xdg-open", item.path])
     }
 
     readonly property var _iconMap: ({
@@ -1906,6 +1938,8 @@ PanelWindow {
                 root.pasteFromSystemClipboard(); event.accepted = true
             } else if (event.key === Qt.Key_L && ctrl && shift) {
                 root.pasteClipboard(true); event.accepted = true
+            } else if (event.key === Qt.Key_B && ctrl) {
+                root.showSidebar = !root.showSidebar; event.accepted = true
             } else if (event.key === Qt.Key_V && ctrl) {
                 root.pasteClipboard(false); event.accepted = true
             }
@@ -1914,17 +1948,16 @@ PanelWindow {
         Rectangle {
             id: container
             anchors.fill: parent
-            radius: root.r28
-            color: root.cPanelBg
-            border.width: 2
-            border.color: root.cMangaBorder
+            radius: 0
+            color: "#3B2314"
+            border.width: 0
 
             opacity: root.open ? 1.0 : 0.0
-            scale: ((!root.animWindow || root.open || root.morphingToEditor) ? 1.0 : root.mot.openScale) * root.impactScale * root.portalZoom
+            scale: (!root.animWindow || root.open || root.morphingToEditor) ? 1.0 : root.mot.openScale
             layer.enabled: containerOpacityAnim.running || portalLaunchAnim.running
 
             transform: Translate {
-                x: root.fxHeavy ? root.shakeX : 0
+                x: 0
                 y: (!root.animWindow || root.open || root.morphingToEditor) ? 0 : root.mot.openY
                 Behavior on y { enabled: !root.perfMode; NumberAnimation { duration: root.dur(300); easing.type: root.easeEmph; easing.overshoot: root.overshoot } }
             }
@@ -1936,52 +1969,12 @@ PanelWindow {
                 NumberAnimation { duration: root.dur(320); easing.type: root.easeEmph; easing.overshoot: root.overshoot }
             }
 
-            // Ленивый слой TikTok Edit × Manga
-            Loader {
-                id: fmEditChromeLoader
+            // Carved Dark-Walnut Guild Frame, Title Scroll Banner, Candles & Wax Seal Close
+            GuildFrame_UI {
+                id: guildFrame
                 anchors.fill: parent
-                z: 88
-                active: root.fxHeavy
-                sourceComponent: Component {
-                    MangaEditChrome_UI {
-                        id: fmEditChrome
-                        accent: root.accent
-                        radius: container.radius
-                        isDark: root.isDark
-                        perfMode: root.perfMode
-                        fxEnabled: root.fxHeavy
-                        durMul: root.durMul
-                        tagText: "DEVX // FILES"
-                        Connections {
-                            target: root
-                            function onOpenChanged() {
-                                if (root.open) fmEditChrome.triggerImpact()
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Хроматические рамки-клоны (GPU Translate)
-            Rectangle {
-                visible: root.fxHeavy && root.chromaticSplit > 0.1
-                anchors.fill: parent
-                radius: parent.radius
-                color: "transparent"
-                border.width: 2
-                border.color: root.cCyan72
-                z: 90
-                transform: Translate { x: Math.round(-root.chromaticSplit) }
-            }
-            Rectangle {
-                visible: root.fxHeavy && root.chromaticSplit > 0.1
-                anchors.fill: parent
-                radius: parent.radius
-                color: "transparent"
-                border.width: 2
-                border.color: root.cCrimson72
-                z: 90
-                transform: Translate { x: Math.round(root.chromaticSplit) }
+                host: root
+                z: 2
             }
 
             // Боковые кнопки мыши (Назад / Вперёд)
@@ -1998,13 +1991,18 @@ PanelWindow {
 
             MouseArea {
                 anchors.fill: parent
+                z: 3
                 onClicked: keyScope.forceActiveFocus()
             }
 
             ColumnLayout {
                 anchors.fill: parent
-                anchors.margins: Math.round(16 * root.densK)
-                spacing: Math.round(12 * root.densK)
+                anchors.leftMargin: guildFrame.framePadX
+                anchors.rightMargin: guildFrame.framePadX
+                anchors.topMargin: guildFrame.headerH + 6
+                anchors.bottomMargin: guildFrame.framePadBottom
+                spacing: 8
+                z: 5
 
                 FileManagerTopBar_UI {
                     id: topBar
@@ -2012,61 +2010,100 @@ PanelWindow {
                     keyFocusTarget: keyScope
                 }
 
-                // --- ОСНОВНАЯ ЗОНА: MANGA PANEL SPLIT ---
+                // --- ОСНОВНАЯ ЗОНА: [Collapsible Places] | Parchment Archive | Inspect Item ---
                 RowLayout {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    spacing: 2
+                    Layout.topMargin: 4
+                    spacing: 10
 
                     FileManagerSidebar_UI {
                         id: sidebarPane
                         host: root
+                        visible: root.showSidebar
                     }
 
-                    // Скошенный межпанельный зазор 1 (чистый GPU, без Canvas)
-                    Item {
-                        Layout.preferredWidth: 10
-                        Layout.fillHeight: true
-                        Rectangle {
-                            anchors.centerIn: parent
-                            width: 1.5
-                            height: Math.max(0, parent.height - 28)
-                            color: root.cBorder55
-                            rotation: 0.7
-                            antialiasing: true
-                        }
-                        Rectangle {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            y: 10; width: 3; height: 14
-                            color: root.cAccent70
-                        }
-                        Rectangle {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            y: Math.max(24, parent.height - 24); width: 3; height: 14
-                            color: root.cAccent70
-                        }
-                    }
-
-                    // 2. Центр: Список / Сетка файлов + TERRITORY GRID + SHŪCHŪSEN
+                    // 2. Центр: Aged Parchment Archive Panel with carved walnut folder header
                     Rectangle {
                         id: centerPanelFrame
                         Layout.fillWidth: true
                         Layout.fillHeight: true
-                        radius: root.r18
-                        color: root.cSurf44
+                        radius: 0
+                        color: "#3B2314"
                         border.width: 2
-                        border.color: topBar.searchInput.activeFocus ? root.accent : root.cMangaBorder
-                        Behavior on border.color { enabled: !root.perfMode; ColorAnimation { duration: root.dur(160) } }
+                        border.color: topBar.searchInput.activeFocus ? "#E3B866" : "#7D582E"
                         clip: true
 
-                        // СЛОЙ 1: Кэшированная статическая координатная сетка TERRITORY GRID
+                        // Carved Walnut Folder Header ("Active_Contracts" / current dir)
+                        Rectangle {
+                            id: centerHeaderBar
+                            anchors.top: parent.top
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.margins: 2
+                            height: 30
+                            color: "#4A2F1D"
+                            z: 10
+
+                            Rectangle {
+                                anchors.bottom: parent.bottom
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                height: 2
+                                color: "#9E723C"
+                            }
+
+                            // Brass corner flourishes
+                            Rectangle { anchors.left: parent.left; anchors.leftMargin: 8; anchors.verticalCenter: parent.verticalCenter; width: 4; height: 4; color: "#C99955" }
+                            Rectangle { anchors.right: parent.right; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter; width: 4; height: 4; color: "#C99955" }
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: root.currentFolderTitle()
+                                textFormat: Text.PlainText
+                                renderType: Text.QtRendering
+                                color: "#F5E9CE"
+                                font.family: root.fontUi
+                                font.pixelSize: 13
+                                font.bold: true
+                            }
+                        }
+
+                        // Aged Parchment Background Body
+                        Rectangle {
+                            anchors.top: centerHeaderBar.bottom
+                            anchors.bottom: parent.bottom
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.margins: 2
+                            anchors.topMargin: 0
+                            border.width: 1
+                            border.color: "#241309"
+                            gradient: Gradient {
+                                GradientStop { position: 0.0; color: "#F5EBD4" }
+                                GradientStop { position: 0.5; color: "#EFE0BE" }
+                                GradientStop { position: 1.0; color: "#E3CDA1" }
+                            }
+                            z: 0
+
+                            // Inner aged hairline trim
+                            Rectangle {
+                                anchors.fill: parent
+                                anchors.margins: 4
+                                color: "transparent"
+                                border.width: 1
+                                border.color: "#C4A775"
+                            }
+                        }
+
+                        // СЛОЙ 1: Кэшированная статическая координатная сетка (отключена в Runeforge Guild теме)
                         Canvas {
                             id: territoryGridCanvas
                             anchors.fill: parent
-                            readonly property bool activePulse: root.fxHeavy && root.territoryPulse > 0.001 && root.territoryPulse < 0.999
-                            readonly property bool activeAmbient: !root.perfMode && (topBar.searchInput.activeFocus || root.showHidden)
-                            property bool _dirty: true
-                            visible: activePulse || activeAmbient
+                            readonly property bool activePulse: false
+                            readonly property bool activeAmbient: false
+                            property bool _dirty: false
+                            visible: false
                             layer.enabled: visible
                             opacity: activePulse ? (1.0 - root.territoryPulse * 0.65) : (0.065 / 0.28)
                             z: 2
@@ -2141,9 +2178,9 @@ PanelWindow {
                             }
                         }
 
-                        // Телеметрия активной территории
+                        // Телеметрия активной территории (скрыта в Runeforge Guild теме)
                         Rectangle {
-                            visible: !root.perfMode && (topBar.searchInput.activeFocus || root.showHidden)
+                            visible: false
                             anchors.top: parent.top
                             anchors.right: parent.right
                             anchors.margins: 10
@@ -2167,14 +2204,14 @@ PanelWindow {
                         }
 
                         Item {
-                            anchors.fill: parent
+                            anchors.top: centerHeaderBar.bottom
+                            anchors.bottom: parent.bottom
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.margins: 4
+                            anchors.topMargin: 2
                             z: 5
-                            opacity: (root.tabKind === "none" && !root.fxHeavy) ? 1.0 : root.listReveal
-                            scale: root.tabKind === "zoom" ? (0.95 + 0.05 * root.listReveal) : 1.0
-                            transform: Translate {
-                                x: (root.tabKind === "slideX" || root.fxHeavy) ? Math.round((1.0 - root.listReveal) * 20 * root.navDir) : 0
-                                y: root.tabKind === "slideUp" ? Math.round((1.0 - root.listReveal) * 10) : 0
-                            }
+                            opacity: 1.0
 
                             // Picker mode banner (visible only in openPicker mode)
                             Rectangle {
@@ -2394,48 +2431,13 @@ PanelWindow {
                         }
                     }
 
-                    // Скошенный межпанельный зазор 2 (чистый GPU, без Canvas)
-                    Item {
-                        Layout.preferredWidth: 10
-                        Layout.fillHeight: true
-                        visible: previewPane.visible
-                        Rectangle {
-                            anchors.centerIn: parent
-                            width: 1.5
-                            height: Math.max(0, parent.height - 28)
-                            color: root.cBorder55
-                            rotation: -0.7
-                            antialiasing: true
-                        }
-                        Rectangle {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            y: 10; width: 3; height: 14
-                            color: root.cAccent70
-                        }
-                        Rectangle {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            y: Math.max(24, parent.height - 24); width: 3; height: 14
-                            color: root.cAccent70
-                        }
-                    }
-
-                    // 3. Правая панель предпросмотра: FLOATING MANGA FRAME
+                    // 3. Правая панель "Inspect Item" (всегда аккуратно видна как на фото)
                     Item {
                         id: previewPane
-                        Layout.preferredWidth: root.selectedItem !== null ? 324 : 0
+                        Layout.preferredWidth: 288
                         Layout.fillHeight: true
-                        visible: Layout.preferredWidth > 4
-                        clip: false
+                        clip: true
                         z: 15
-
-                        Behavior on Layout.preferredWidth {
-                            enabled: !root.perfMode
-                            NumberAnimation {
-                                duration: root.dur(270)
-                                easing.type: root.easeEmph
-                                easing.overshoot: Math.min(1.35, root.overshoot)
-                            }
-                        }
 
                         FileManagerPreview_UI {
                             id: previewPaneUi
@@ -2470,16 +2472,17 @@ PanelWindow {
                             id: ctxBox
                             x: root.ctxMenuX
                             y: root.ctxMenuY
-                            width: 220
+                            width: 224
                             height: ctxCol.implicitHeight + 12
-                            radius: root.r12
-                            color: root.cPanelBg
-                            border.width: 1
-                            border.color: root.cAccent55
+                            radius: 0
+                            color: "#F3E7CC"
+                            border.width: 2
+                            border.color: "#6E4920"
 
                             readonly property var it: root.ctxMenuItem
                             readonly property bool isVid: it && !it.isDir && root.isVideoPath(it.path)
                             readonly property bool isMedia: it && !it.isDir && root.isMediaLabPath(it.path)
+                            readonly property bool isEdit: it && root.canOpenInCodeEditor(it)
 
                             ColumnLayout {
                                 id: ctxCol
@@ -2490,6 +2493,9 @@ PanelWindow {
                                 Repeater {
                                     model: {
                                         let items = [];
+                                        if (ctxBox.isEdit) {
+                                            items.push({ id: "editor", icon: "\uf121", label: "Edit in Runeforge IDE", accent: true });
+                                        }
                                         if (ctxBox.isVid) {
                                             items.push({ id: "mpv", icon: "\uf04b", label: "Play in MPV", accent: true });
                                         }
@@ -2500,7 +2506,7 @@ PanelWindow {
                                         items.push({ id: "mark", icon: "\uf046", label: "Mark / Unmark", accent: false });
                                         items.push({ id: "copy", icon: "\uf0c5", label: "Copy", accent: false });
                                         items.push({ id: "rename", icon: "\uf040", label: "Rename (F2)", accent: false });
-                                        items.push({ id: "trash", icon: "\uf1f8", label: "Move to Trash", danger: true });
+                                        items.push({ id: "trash", icon: "\uf06d", label: "Incinerate (Delete)", danger: true });
                                         return items;
                                     }
                                     delegate: Rectangle {
@@ -2508,9 +2514,9 @@ PanelWindow {
                                         required property var modelData
                                         Layout.fillWidth: true
                                         Layout.preferredHeight: 28
-                                        radius: root.r8
+                                        radius: 0
                                         color: ctxRowMa.containsMouse
-                                               ? (modelData.danger ? root.cDanger22 : root.cAccent18)
+                                               ? (modelData.danger ? "#F0CFC5" : "#DEC89A")
                                                : "transparent"
 
                                         RowLayout {
@@ -2524,8 +2530,8 @@ PanelWindow {
                                                 renderType: Text.QtRendering
                                                 font.family: root.fontMono
                                                 font.pixelSize: root.fs11
-                                                color: ctxRow.modelData.danger ? root.cDanger
-                                                     : (ctxRow.modelData.accent ? root.accent : root.cTextDim)
+                                                color: ctxRow.modelData.danger ? "#9B2C24"
+                                                     : (ctxRow.modelData.accent ? "#8C6130" : "#5E4229")
                                             }
                                             Text {
                                                 Layout.fillWidth: true
@@ -2535,8 +2541,8 @@ PanelWindow {
                                                 renderType: Text.QtRendering
                                                 font.family: root.fontUi
                                                 font.pixelSize: root.fs11
-                                                font.weight: ctxRow.modelData.accent ? Font.DemiBold : Font.Normal
-                                                color: ctxRow.modelData.danger ? root.cDanger : root.cText
+                                                font.weight: ctxRow.modelData.accent ? Font.Bold : Font.Medium
+                                                color: ctxRow.modelData.danger ? "#9B2C24" : "#26160B"
                                             }
                                         }
 
@@ -2550,7 +2556,9 @@ PanelWindow {
                                                 const act = ctxRow.modelData.id;
                                                 root.closeContextMenu();
                                                 if (!item) return;
-                                                if (act === "mpv") {
+                                                if (act === "editor") {
+                                                    root.morphIntoEditor(item);
+                                                } else if (act === "mpv") {
                                                     Quickshell.execDetached(["mpv", item.path]);
                                                 } else if (act === "medialab") {
                                                     root.openInMediaLab(item);
