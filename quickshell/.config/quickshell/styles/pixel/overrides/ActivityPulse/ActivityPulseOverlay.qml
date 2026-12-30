@@ -31,7 +31,7 @@ PanelWindow {
     }
 
     readonly property string helperPath: decodeURIComponent(
-        Qt.resolvedUrl("../../scripts/activity_helper").toString().replace(/^file:\/\//, "")
+        Qt.resolvedUrl("../../../../scripts/activity_helper").toString().replace(/^file:\/\//, "")
     )
     readonly property var emptyArr: []
 

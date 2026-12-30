@@ -4,6 +4,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Hyprland
 import Quickshell.Services.Mpris
+import "../theme"
 
 Singleton {
     id: root
@@ -292,6 +293,10 @@ Singleton {
     }
 
     function openControlCenterTab(tab) {
+        if (!Theme.isSlotEnabled("ControlCenter")) {
+            console.info("[StylePack] Slot disabled in active style: ControlCenter");
+            return;
+        }
         root.ccTargetTab = tab || "media";
         if (!root.controlCenterOpen) {
             closeAllOverlays();
@@ -405,12 +410,20 @@ Singleton {
 
     function toggleOverview() {
         let next = !root.overviewOpen;
+        if (next && !Theme.isSlotEnabled("Overview")) {
+            console.info("[StylePack] Slot disabled in active style: Overview");
+            return;
+        }
         closeAllOverlays();
         root.overviewOpen = next;
     }
 
     function toggleWallpaperPicker() {
         let next = !root.wallpaperPickerOpen;
+        if (next && !Theme.isSlotEnabled("Wallpaper")) {
+            console.info("[StylePack] Slot disabled in active style: Wallpaper");
+            return;
+        }
         closeAllOverlays();
         root.wallpaperPickerOpen = next;
     }
@@ -430,6 +443,10 @@ Singleton {
 
     function toggleControlCenter() {
         let next = !root.controlCenterOpen;
+        if (next && !Theme.isSlotEnabled("ControlCenter")) {
+            console.info("[StylePack] Slot disabled in active style: ControlCenter");
+            return;
+        }
         closeAllOverlays();
         root.controlCenterOpen = next;
         if (next) {
@@ -441,12 +458,20 @@ Singleton {
 
     function toggleDashboard() {
         let next = !root.dashboardOpen;
+        if (next && !Theme.isSlotEnabled("Dashboard")) {
+            console.info("[StylePack] Slot disabled in active style: Dashboard");
+            return;
+        }
         closeAllOverlays();
         root.dashboardOpen = next;
         if (next) StatsService.refresh();
     }
 
     function toggleBar() {
+        if (!Theme.isSlotEnabled("Bar")) {
+            console.info("[StylePack] Slot disabled in active style: Bar");
+            return;
+        }
         root.barVisible = !root.barVisible;
     }
 

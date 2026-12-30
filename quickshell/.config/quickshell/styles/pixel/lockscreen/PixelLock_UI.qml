@@ -28,6 +28,12 @@ Item {
 
     property int fireFrame: 0
 
+    property real firePhase: 0.0
+
+    property double _lastSkyPaintMs: 0
+
+    property var _hexRgbCache: ({})
+
     property bool showPassword: false
 
     property int gemSalt: 1337
@@ -86,7 +92,7 @@ Item {
 
         : (lock && lock.now
 
-            ? (lock.now.getHours() + lock.now.getMinutes() / 60.0 + lock.now.getSeconds() / 3600.0)
+            ? (lock.now.getHours() + lock.now.getMinutes() / 60.0)
 
             : 12.0)
 
@@ -278,6 +284,24 @@ Item {
 
     readonly property color cParch44: Qt.alpha(pxParchmentLight, 0.44)
 
+    readonly property color cGoldBg92: Qt.alpha(pxGoldBg, 0.92)
+
+    readonly property color cGoldBg36: Qt.alpha(pxGoldBg, 0.36)
+
+    readonly property color cGoldLight58: Qt.alpha(pxGoldLight, 0.58)
+
+    readonly property color cGoldLight34: Qt.alpha(pxGoldLight, 0.34)
+
+    readonly property color cGoldLight72: Qt.alpha(pxGoldLight, 0.72)
+
+    readonly property color cGoldLight56: Qt.alpha(pxGoldLight, 0.56)
+
+    readonly property color cGoldLight52: Qt.alpha(pxGoldLight, 0.52)
+
+    readonly property color cGoldLine36: Qt.alpha(pxBorderGold, 0.36)
+
+    readonly property color cCrimson90: Qt.alpha(pxCrimson, 0.90)
+
 
 
     readonly property var bayer4: [
@@ -289,6 +313,34 @@ Item {
         3, 11,  1,  9,
 
        15,  7, 13,  5
+
+    ]
+
+    readonly property var bayer4Norm: [
+
+        0.0,    0.5,    0.125,  0.625,
+
+        0.75,   0.25,   0.875,  0.375,
+
+        0.1875, 0.6875, 0.0625, 0.5625,
+
+        0.9375, 0.4375, 0.8125, 0.3125
+
+    ]
+
+    readonly property var emberSeeds: [
+
+        { x0: 66, drift: -7, spd: 0.62, phase: 0.00, sz: 2, col: "#ffe484" },
+
+        { x0: 76, drift:  8, spd: 0.74, phase: 0.18, sz: 2, col: "#ffaa3b" },
+
+        { x0: 71, drift: -4, spd: 0.54, phase: 0.37, sz: 3, col: "#ffd26a" },
+
+        { x0: 81, drift:  6, spd: 0.80, phase: 0.55, sz: 2, col: "#ff7e2e" },
+
+        { x0: 68, drift:  5, spd: 0.66, phase: 0.73, sz: 2, col: "#fff0a8" },
+
+        { x0: 74, drift: -8, spd: 0.58, phase: 0.88, sz: 2, col: "#ff9a32" }
 
     ]
 
@@ -940,11 +992,11 @@ Item {
 
     function repaintSceneFull(): void {
 
+        _lastSkyPaintMs = Date.now();
+
         skyCanvas.requestPaint();
 
         mountainsCanvas.requestPaint();
-
-        dividerCanvas.requestPaint();
 
         groundCanvas.requestPaint();
 
@@ -976,11 +1028,19 @@ Item {
 
     function hexToRgb(hex: string): var {
 
+        const cached = _hexRgbCache[hex];
+
+        if (cached !== undefined) return cached;
+
         const clean = hex.charAt(0) === "#" ? hex.substring(1) : hex;
 
         const v = parseInt(clean, 16);
 
-        return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
+        const rgb = [(v >> 16) & 255, (v >> 8) & 255, v & 255];
+
+        _hexRgbCache[hex] = rgb;
+
+        return rgb;
 
     }
 
@@ -1226,7 +1286,7 @@ Item {
 
         const ridgeOff = (hash01(seed, 83) - 0.5) * 0.34;
 
-        const mask = new Array(rows * cols);
+        const mask = new Uint8Array(rows * cols);
 
 
 
@@ -1302,7 +1362,7 @@ Item {
 
                         const nx = ((gx + 0.5) / cols) * 2.0 - 1.0;
 
-                        const bay = bayer4[bRow | (gx & 3)] / 16.0;
+                        const bay = bayer4Norm[bRow | (gx & 3)];
 
 
 
@@ -1840,6 +1900,10 @@ Item {
 
         onStopped: {
 
+            pxRoot._lastSkyPaintMs = Date.now();
+
+            skyCanvas.requestPaint();
+
             mountainsCanvas.requestPaint();
 
             groundCanvas.requestPaint();
@@ -1856,11 +1920,11 @@ Item {
 
     onTargetDivAngleChanged: {
 
-        if (!animOk) {
+        if (!animOk || !visible) {
 
             displayDivAngle = targetDivAngle;
 
-            repaintSceneFull();
+            if (visible) repaintSceneFull();
 
             return;
 
@@ -1876,6 +1940,18 @@ Item {
 
         if (Math.abs(delta) < 0.0001) return;
 
+        // Live 1-minute tick (~0.0044 rad): snap without starting a 480ms sweep
+
+        if (Math.abs(delta) < 0.02) {
+
+            divAngleAnim.stop();
+
+            displayDivAngle = targetDivAngle;
+
+            return;
+
+        }
+
         divAngleAnim.stop();
 
         divAngleAnim.from = cur;
@@ -1888,23 +1964,33 @@ Item {
 
 
 
-    // While the divider is sweeping smoothly, repaint fast layers only;
-
-    // heavy mountains & stones repaint once on settle (zero frame hitch!)
+    // Divider beam is pure GPU-rotated (zero CPU repaints!); sky throttles during sweeps
 
     onDisplayDivAngleChanged: {
 
-        skyCanvas.requestPaint();
+        if (divAngleAnim.running) {
 
-        dividerCanvas.requestPaint();
+            const nowMs = Date.now();
 
-        if (!divAngleAnim.running) {
+            if (nowMs - _lastSkyPaintMs >= 32) {
 
-            mountainsCanvas.requestPaint();
+                _lastSkyPaintMs = nowMs;
 
-            groundCanvas.requestPaint();
+                skyCanvas.requestPaint();
+
+            }
+
+            return;
 
         }
+
+        _lastSkyPaintMs = Date.now();
+
+        skyCanvas.requestPaint();
+
+        mountainsCanvas.requestPaint();
+
+        groundCanvas.requestPaint();
 
     }
 
@@ -1916,19 +2002,17 @@ Item {
 
         mountainsCanvas.requestPaint();
 
-        dividerCanvas.requestPaint();
-
     }
 
 
 
     onCurMinKeyChanged: {
 
+        _lastSkyPaintMs = Date.now();
+
         skyCanvas.requestPaint();
 
         mountainsCanvas.requestPaint();
-
-        dividerCanvas.requestPaint();
 
         groundCanvas.requestPaint();
 
@@ -2044,6 +2128,10 @@ Item {
 
         gemAnimActive = false;
 
+        campVSyncAnim.running = false;
+
+        campSmokeTimer.stop();
+
     }
 
 
@@ -2128,15 +2216,52 @@ Item {
 
 
 
-    // Tiny 84x96px flame / smoke animation timer (only repaints campFireCanvas!)
+    // VSync 144 FPS campfire phase (glow + GPU embers) with stepped pixel flame/smoke frames;
+    // pauses firePhase updates during daytime when glow & embers are hidden (0 redundant bindings)
+
+    FrameAnimation {
+
+        id: campVSyncAnim
+
+        property real _stepAcc: 0.0
+
+        running: pxRoot.visible && pxRoot.animOk && !pxRoot.isSuccess && pxRoot.fireLit
+
+        onTriggered: {
+
+            const dt = Math.min(0.05, frameTime);
+
+            pxRoot.firePhase += dt;
+
+            _stepAcc += dt;
+
+            if (_stepAcc >= 0.095) {
+
+                _stepAcc -= 0.095;
+
+                if (_stepAcc > 0.095) _stepAcc = 0.0;
+
+                pxRoot.fireFrame = (pxRoot.fireFrame + 1) % 6;
+
+                campFireCanvas.requestPaint();
+
+            }
+
+        }
+
+    }
+
+    // Low-CPU stepped smoke timer during daytime (~7 FPS, zero VSync overhead)
 
     Timer {
 
-        interval: pxRoot.fireLit ? 155 : 220
+        id: campSmokeTimer
+
+        interval: 140
 
         repeat: true
 
-        running: pxRoot.visible && pxRoot.animOk && !pxRoot.isSuccess
+        running: pxRoot.visible && pxRoot.animOk && !pxRoot.isSuccess && !pxRoot.fireLit
 
         onTriggered: {
 
@@ -2163,6 +2288,8 @@ Item {
         anchors.fill: parent
 
         z: 0
+
+        layer.enabled: true
 
         renderStrategy: Canvas.Cooperative
 
@@ -2256,15 +2383,29 @@ Item {
 
                         const bRow = (ry & 3) << 2;
 
+                        let runStart = -1;
+
                         for (let lx = 0; lx < W; lx += bandPx) {
 
-                            const bay = pxRoot.bayer4[bRow | ((lx >> 2) & 3)] / 16.0;
+                            const bay = pxRoot.bayer4Norm[bRow | ((lx >> 2) & 3)];
 
                             if (bay < thresh) {
 
-                                ctx.fillRect(lx, y, Math.min(bandPx, W - lx), bandPx);
+                                if (runStart < 0) runStart = lx;
+
+                            } else if (runStart >= 0) {
+
+                                ctx.fillRect(runStart, y, lx - runStart, bandPx);
+
+                                runStart = -1;
 
                             }
+
+                        }
+
+                        if (runStart >= 0) {
+
+                            ctx.fillRect(runStart, y, W - runStart, bandPx);
 
                         }
 
@@ -2324,59 +2465,89 @@ Item {
 
 
 
+                const rSq = r * r;
+
+                const invR = 1.0 / r;
+
                 for (let gy = -radPx; gy <= radPx; gy++) {
+
+                    const dy = gy * px;
+
+                    const dy2 = dy * dy;
+
+                    let runCol = "";
+
+                    let runStart = 0;
 
                     for (let gx = -radPx; gx <= radPx; gx++) {
 
                         const dx = gx * px;
 
-                        const dy = gy * px;
+                        const d2 = dx * dx + dy2;
 
-                        const d = Math.hypot(dx, dy);
+                        let col = "";
 
-                        if (d > r) continue;
+                        if (d2 <= rSq) {
 
+                            const d = Math.sqrt(d2);
 
+                            const nx = dx * invR;
 
-                        const nx = dx / r;
+                            const ny = dy * invR;
 
-                        const ny = dy / r;
+                            const light = (-nx * 0.72 + ny * 0.32) + (1.0 - d * invR) * 0.18;
 
-                        const light = (-nx * 0.72 + ny * 0.32) + (1.0 - d / r) * 0.18;
+                            const c1 = Math.hypot(nx - 0.22, ny + 0.14) < 0.24;
 
-                        const c1 = Math.hypot(nx - 0.22, ny + 0.14) < 0.24;
+                            const c2 = Math.hypot(nx + 0.18, ny - 0.34) < 0.16;
 
-                        const c2 = Math.hypot(nx + 0.18, ny - 0.34) < 0.16;
+                            const c3 = Math.hypot(nx - 0.06, ny - 0.42) < 0.18;
 
-                        const c3 = Math.hypot(nx - 0.06, ny - 0.42) < 0.18;
+                            const c1Rim = !c1 && Math.hypot(nx - 0.19, ny + 0.12) < 0.29;
 
-                        const c1Rim = !c1 && Math.hypot(nx - 0.19, ny + 0.12) < 0.29;
-
-                        const grain = pxRoot.hash01(gx + idx * 31, gy + idx * 17);
-
-
-
-                        let col = "#25354f";
-
-                        if (d > r - 1.6) col = light > 0.05 ? "#bcc6d6" : "#15233b";
-
-                        else if (c1 || c2 || (idx !== 1 && c3)) col = light > 0.25 ? "#6a7990" : "#1b283f";
-
-                        else if (c1Rim && light > -0.15) col = "#8d9bb0";
-
-                        else if (light > 0.48) col = grain < 0.2 ? "#b4bfd0" : "#c7cfdd";
-
-                        else if (light > 0.14) col = grain < 0.25 ? "#7a889e" : "#93a0b5";
-
-                        else if (light > -0.18) col = grain < 0.25 ? "#435570" : "#566882";
-
-                        else col = grain < 0.18 ? "#21314a" : "#2b3d59";
+                            const grain = pxRoot.hash01(gx + idx * 31, gy + idx * 17);
 
 
 
-                        ctx.fillStyle = col;
+                            if (d > r - 1.6) col = light > 0.05 ? "#bcc6d6" : "#15233b";
 
-                        ctx.fillRect(ox + dx, oy + dy, px, px);
+                            else if (c1 || c2 || (idx !== 1 && c3)) col = light > 0.25 ? "#6a7990" : "#1b283f";
+
+                            else if (c1Rim && light > -0.15) col = "#8d9bb0";
+
+                            else if (light > 0.48) col = grain < 0.2 ? "#b4bfd0" : "#c7cfdd";
+
+                            else if (light > 0.14) col = grain < 0.25 ? "#7a889e" : "#93a0b5";
+
+                            else if (light > -0.18) col = grain < 0.25 ? "#435570" : "#566882";
+
+                            else col = grain < 0.18 ? "#21314a" : "#2b3d59";
+
+                        }
+
+                        if (col !== runCol) {
+
+                            if (runCol !== "") {
+
+                                ctx.fillStyle = runCol;
+
+                                ctx.fillRect(ox + runStart * px, oy + dy, (gx - runStart) * px, px);
+
+                            }
+
+                            runCol = col;
+
+                            runStart = gx;
+
+                        }
+
+                    }
+
+                    if (runCol !== "") {
+
+                        ctx.fillStyle = runCol;
+
+                        ctx.fillRect(ox + runStart * px, oy + dy, (radPx + 1 - runStart) * px, px);
 
                     }
 
@@ -2458,89 +2629,127 @@ Item {
 
 
 
+                const rSq = r * r;
+
+                const invR = 1.0 / r;
+
                 for (let gy = -radPx; gy <= radPx; gy++) {
+
+                    const dy = gy * px;
+
+                    const dy2 = dy * dy;
+
+                    let runCol = "";
+
+                    let runStart = 0;
 
                     for (let gx = -radPx; gx <= radPx; gx++) {
 
                         const dx = gx * px;
 
-                        const dy = gy * px;
-
-                        const d = Math.hypot(dx, dy);
-
-                        if (d > r) continue;
-
-
-
-                        const nx = dx / r;
-
-                        const ny = dy / r;
-
-                        const sd = Math.hypot(nx - scx, ny - scy);
-
-                        const grain = pxRoot.hash01(gx * 3 + 11, gy * 3 + 29);
-
-
-
-                        let inCrater = false;
-
-                        let onCraterRim = false;
-
-                        for (let m = 0; m < maria.length; m++) {
-
-                            const cm = maria[m];
-
-                            const cd = Math.hypot(nx - cm.x, ny - cm.y);
-
-                            if (cd < cm.r) { inCrater = true; break; }
-
-                            if (cd < cm.r + 0.045) onCraterRim = true;
-
-                        }
-
-
+                        const d2 = dx * dx + dy2;
 
                         let col = "";
 
-                        if (sd > shadowR) {
+                        if (d2 <= rSq) {
 
-                            const edgeLit = (d > r - 2.2);
+                            const d = Math.sqrt(d2);
 
-                            const softTerm = (sd < shadowR + 0.12);
+                            const nx = dx * invR;
 
-                            if (edgeLit) col = "#fffbe6";
+                            const ny = dy * invR;
 
-                            else if (softTerm) col = inCrater ? "#9aa0ab" : "#c7c5b4";
+                            const sd = Math.hypot(nx - scx, ny - scy);
 
-                            else if (inCrater) col = grain < 0.30 ? "#b8b49d" : "#cbc6ae";
+                            const grain = pxRoot.hash01(gx * 3 + 11, gy * 3 + 29);
 
-                            else if (onCraterRim) col = "#e6e0c2";
 
-                            else if (nx * lx + ny * ly > 0.58) col = grain < 0.25 ? "#f4eed4" : "#fff9e0";
 
-                            else col = grain < 0.22 ? "#dfd9bc" : "#eee7ca";
+                            let inCrater = false;
 
-                        } else if (sd > shadowR - 0.12) {
+                            let onCraterRim = false;
 
-                            col = inCrater ? "#3b5272" : "#5e7696";
+                            for (let m = 0; m < maria.length; m++) {
 
-                        } else {
+                                const cm = maria[m];
 
-                            if (d > r - 1.8) col = "#4a678e";
+                                const cdx = nx - cm.x;
 
-                            else if (inCrater) col = grain < 0.32 ? "#1e3250" : "#263c5e";
+                                const cdy = ny - cm.y;
 
-                            else if (onCraterRim) col = "#455e80";
+                                const cd2 = cdx * cdx + cdy * cdy;
 
-                            else col = grain < 0.25 ? "#2e466a" : "#385278";
+                                const cr = cm.r;
+
+                                if (cd2 < cr * cr) { inCrater = true; break; }
+
+                                const crRim = cr + 0.045;
+
+                                if (cd2 < crRim * crRim) onCraterRim = true;
+
+                            }
+
+
+
+                            if (sd > shadowR) {
+
+                                const edgeLit = (d > r - 2.2);
+
+                                const softTerm = (sd < shadowR + 0.12);
+
+                                if (edgeLit) col = "#fffbe6";
+
+                                else if (softTerm) col = inCrater ? "#9aa0ab" : "#c7c5b4";
+
+                                else if (inCrater) col = grain < 0.30 ? "#b8b49d" : "#cbc6ae";
+
+                                else if (onCraterRim) col = "#e6e0c2";
+
+                                else if (nx * lx + ny * ly > 0.58) col = grain < 0.25 ? "#f4eed4" : "#fff9e0";
+
+                                else col = grain < 0.22 ? "#dfd9bc" : "#eee7ca";
+
+                            } else if (sd > shadowR - 0.12) {
+
+                                col = inCrater ? "#3b5272" : "#5e7696";
+
+                            } else {
+
+                                if (d > r - 1.8) col = "#4a678e";
+
+                                else if (inCrater) col = grain < 0.32 ? "#1e3250" : "#263c5e";
+
+                                else if (onCraterRim) col = "#455e80";
+
+                                else col = grain < 0.25 ? "#2e466a" : "#385278";
+
+                            }
 
                         }
 
+                        if (col !== runCol) {
 
+                            if (runCol !== "") {
 
-                        ctx.fillStyle = col;
+                                ctx.fillStyle = runCol;
 
-                        ctx.fillRect(ox + dx, oy + dy, px, px);
+                                ctx.fillRect(ox + runStart * px, oy + dy, (gx - runStart) * px, px);
+
+                            }
+
+                            runCol = col;
+
+                            runStart = gx;
+
+                        }
+
+                    }
+
+                    if (runCol !== "") {
+
+                        ctx.fillStyle = runCol;
+
+                        ctx.fillRect(ox + runStart * px, oy + dy, (radPx + 1 - runStart) * px, px);
 
                     }
 
@@ -2886,7 +3095,25 @@ Item {
 
         z: 1
 
+        layer.enabled: true
+
         renderStrategy: Canvas.Cooperative
+
+        property int _cachedGW: -1
+
+        property var _farArr: []
+
+        property var _midYArr: []
+
+        property var _midSlopeArr: []
+
+        property var _foreBackArr: []
+
+        property var _foreBackSlopeArr: []
+
+        property var _foreFrontArr: []
+
+        property var _foreFrontSlopeArr: []
 
         onWidthChanged: requestPaint()
 
@@ -2994,65 +3221,91 @@ Item {
 
 
 
-            function evalPoly(pts, u) {
+            function evalSpline(pts, u) {
 
                 if (u <= pts[0][0]) return pts[0][1];
 
-                for (let i = 0; i < pts.length - 1; i++) {
+                const last = pts.length - 1;
 
-                    const a = pts[i];
+                if (u >= pts[last][0]) return pts[last][1];
 
-                    const b = pts[i + 1];
+                let i = 0;
 
-                    if (u <= b[0]) {
+                while (i < last - 1 && u > pts[i + 1][0]) i++;
 
-                        const t = (u - a[0]) / Math.max(0.0001, b[0] - a[0]);
+                const a = pts[i];
 
-                        // Smoothstep easing between control points for natural rolling hills
+                const b = pts[i + 1];
 
-                        const st = t * t * (3.0 - 2.0 * t);
+                const t = (u - a[0]) / Math.max(0.0001, b[0] - a[0]);
 
-                        return a[1] + (b[1] - a[1]) * st;
+                const p0 = pts[Math.max(0, i - 1)][1];
 
-                    }
+                const p1 = a[1];
 
-                }
+                const p2 = b[1];
 
-                return pts[pts.length - 1][1];
+                const p3 = pts[Math.min(last, i + 2)][1];
+
+                const t2 = t * t;
+
+                const t3 = t2 * t;
+
+                return 0.5 * (
+
+                    (2.0 * p1)
+
+                    + (-p0 + p2) * t
+
+                    + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t2
+
+                    + (-p0 + 3.0 * p1 - 3.0 * p2 + p3) * t3
+
+                );
 
             }
 
 
 
-            // Single continuous polylines across the entire screen (0.0 -> 1.0) — no center cliff!
+            function smin(a, b, k) {
+
+                const h = Math.max(k - Math.abs(a - b), 0.0) / k;
+
+                return Math.min(a, b) - h * h * k * 0.25;
+
+            }
+
+
+
+            // Single continuous Catmull-Rom ridges across the entire screen (0.0 -> 1.0)
 
             const farPts = [
 
-                [0.00, 0.672], [0.13, 0.635], [0.215, 0.608], [0.29, 0.644],
+                [0.00, 0.668], [0.11, 0.634], [0.215, 0.606], [0.30, 0.640],
 
-                [0.38, 0.622], [0.47, 0.604], [0.55, 0.626], [0.66, 0.606],
+                [0.40, 0.620], [0.49, 0.602], [0.58, 0.624], [0.68, 0.604],
 
-                [0.78, 0.638], [0.89, 0.590], [0.955, 0.620], [1.00, 0.608]
+                [0.79, 0.634], [0.895, 0.588], [0.96, 0.616], [1.00, 0.606]
 
             ];
 
             const foreBackPts = [
 
-                [0.00, 0.722], [0.13, 0.692], [0.22, 0.715], [0.32, 0.752],
+                [0.00, 0.720], [0.13, 0.692], [0.23, 0.716], [0.33, 0.750],
 
-                [0.42, 0.736], [0.51, 0.720], [0.62, 0.758], [0.74, 0.754],
+                [0.43, 0.734], [0.53, 0.718], [0.64, 0.756], [0.75, 0.750],
 
-                [0.86, 0.726], [0.945, 0.700], [1.00, 0.692]
+                [0.865, 0.722], [0.945, 0.698], [1.00, 0.690]
 
             ];
 
             const foreFrontPts = [
 
-                [0.00, 0.844], [0.16, 0.822], [0.26, 0.838], [0.355, 0.804],
+                [0.00, 0.840], [0.15, 0.820], [0.26, 0.836], [0.36, 0.802],
 
-                [0.44, 0.768], [0.525, 0.778], [0.635, 0.832], [0.735, 0.846],
+                [0.445, 0.768], [0.535, 0.778], [0.64, 0.830], [0.74, 0.842],
 
-                [0.835, 0.812], [0.915, 0.764], [1.00, 0.722]
+                [0.84, 0.808], [0.92, 0.762], [1.00, 0.722]
 
             ];
 
@@ -3060,23 +3313,27 @@ Item {
 
             const allPeaks = [
 
-                { c: 0.145, wL: 0.100, wR: 0.095, peakY: 0.618, baseY: 0.75, drift: -0.020, amp: 0.010, freq: 24, seed: 0.3 },
+                { c: 0.025, wL: 0.140, wR: 0.125, peakY: 0.635, baseY: 0.76, seed: 0.1 },
 
-                { c: 0.232, wL: 0.095, wR: 0.088, peakY: 0.600, baseY: 0.76, drift: -0.024, amp: 0.013, freq: 27, seed: 1.5 },
+                { c: 0.145, wL: 0.112, wR: 0.108, peakY: 0.616, baseY: 0.76, seed: 0.3 },
 
-                { c: 0.326, wL: 0.130, wR: 0.125, peakY: 0.542, baseY: 0.76, drift: -0.042, amp: 0.018, freq: 21, seed: 2.2 },
+                { c: 0.232, wL: 0.108, wR: 0.100, peakY: 0.598, baseY: 0.77, seed: 1.5 },
 
-                { c: 0.456, wL: 0.108, wR: 0.105, peakY: 0.604, baseY: 0.75, drift: -0.028, amp: 0.014, freq: 25, seed: 3.4 },
+                { c: 0.326, wL: 0.142, wR: 0.138, peakY: 0.542, baseY: 0.77, seed: 2.2 },
 
-                { c: 0.556, wL: 0.095, wR: 0.095, peakY: 0.616, baseY: 0.75, drift: -0.022, amp: 0.011, freq: 24, seed: 0.8 },
+                { c: 0.456, wL: 0.120, wR: 0.118, peakY: 0.602, baseY: 0.76, seed: 3.4 },
 
-                { c: 0.642, wL: 0.105, wR: 0.098, peakY: 0.588, baseY: 0.76, drift: -0.028, amp: 0.014, freq: 26, seed: 1.9 },
+                { c: 0.556, wL: 0.110, wR: 0.110, peakY: 0.614, baseY: 0.76, seed: 0.8 },
 
-                { c: 0.730, wL: 0.132, wR: 0.135, peakY: 0.526, baseY: 0.77, drift: -0.046, amp: 0.019, freq: 20, seed: 2.7 },
+                { c: 0.642, wL: 0.118, wR: 0.112, peakY: 0.586, baseY: 0.77, seed: 1.9 },
 
-                { c: 0.858, wL: 0.118, wR: 0.115, peakY: 0.586, baseY: 0.76, drift: -0.032, amp: 0.015, freq: 23, seed: 4.1 },
+                { c: 0.730, wL: 0.145, wR: 0.148, peakY: 0.526, baseY: 0.78, seed: 2.7 },
 
-                { c: 0.968, wL: 0.105, wR: 0.085, peakY: 0.604, baseY: 0.76, drift: -0.024, amp: 0.012, freq: 25, seed: 5.2 }
+                { c: 0.858, wL: 0.132, wR: 0.128, peakY: 0.584, baseY: 0.77, seed: 4.1 },
+
+                { c: 0.968, wL: 0.122, wR: 0.115, peakY: 0.600, baseY: 0.77, seed: 5.2 },
+
+                { c: 1.045, wL: 0.120, wR: 0.120, peakY: 0.618, baseY: 0.77, seed: 6.1 }
 
             ];
 
@@ -3090,17 +3347,17 @@ Item {
 
                 const d = Math.abs(dx) / w;
 
-                if (d >= 1.0) return 1.0;
+                if (d >= 1.2) return 1.0;
 
-                const s = Math.pow(d, 0.86);
+                const s = Math.pow(Math.min(1.2, d), 0.90);
 
                 const h = p.baseY - p.peakY;
 
-                const jag = (Math.sin(u * 66.0 + p.seed) * 0.0065
+                const jag = (Math.sin(u * 58.0 + p.seed) * 0.0052
 
-                           + Math.cos(u * 138.0 + p.seed * 2.1) * 0.0038
+                           + Math.cos(u * 124.0 + p.seed * 1.9) * 0.0028
 
-                           + Math.sin(u * 230.0 + p.seed * 0.7) * 0.0018) * Math.min(1.0, d * 2.4);
+                           + Math.sin(u * 212.0 + p.seed * 0.6) * 0.0014) * Math.min(1.0, d * 2.0);
 
                 return p.peakY + s * h + jag;
 
@@ -3108,57 +3365,105 @@ Item {
 
 
 
-            const farArr = new Array(GW);
+            let farArr = mountainsCanvas._farArr;
 
-            const midYArr = new Array(GW);
+            let midYArr = mountainsCanvas._midYArr;
 
-            const midPeakArr = new Array(GW);
+            let midSlopeArr = mountainsCanvas._midSlopeArr;
 
-            const foreBackArr = new Array(GW);
+            let foreBackArr = mountainsCanvas._foreBackArr;
 
-            const foreFrontArr = new Array(GW);
+            let foreBackSlopeArr = mountainsCanvas._foreBackSlopeArr;
+
+            let foreFrontArr = mountainsCanvas._foreFrontArr;
+
+            let foreFrontSlopeArr = mountainsCanvas._foreFrontSlopeArr;
+
+            if (mountainsCanvas._cachedGW !== GW) {
+
+                farArr = new Float32Array(GW);
+
+                midYArr = new Float32Array(GW);
+
+                midSlopeArr = new Float32Array(GW);
+
+                foreBackArr = new Float32Array(GW);
+
+                foreBackSlopeArr = new Float32Array(GW);
+
+                foreFrontArr = new Float32Array(GW);
+
+                foreFrontSlopeArr = new Float32Array(GW);
+
+                for (let gx = 0; gx < GW; gx++) {
+
+                    const u = gx / GW;
+
+                    const farCrag = Math.sin(u * 66.0) * 0.0032 + Math.cos(u * 128.0) * 0.0016;
+
+                    farArr[gx] = evalSpline(farPts, u) + farCrag;
 
 
 
-            for (let gx = 0; gx < GW; gx++) {
+                    let bestY = 0.692 + Math.sin(u * 14.0) * 0.010;
 
-                const u = gx / GW;
+                    for (let i = 0; i < allPeaks.length; i++) {
 
-                const farCrag = Math.sin(u * 78.0) * 0.0042 + Math.cos(u * 145.0) * 0.0022;
+                        const py = peakFlankY(allPeaks[i], u);
 
-                farArr[gx] = evalPoly(farPts, u) + farCrag;
-
-
-
-                let bestY = 0.678 + Math.sin(u * 21.0) * 0.012;
-
-                let bestP = allPeaks[0];
-
-                for (let i = 0; i < allPeaks.length; i++) {
-
-                    const py = peakFlankY(allPeaks[i], u);
-
-                    if (py < bestY) {
-
-                        bestY = py;
-
-                        bestP = allPeaks[i];
+                        bestY = smin(bestY, py, 0.048);
 
                     }
 
+                    midYArr[gx] = bestY;
+
+
+
+                    const fWave = Math.sin(u * 40.0) * 0.0020 + Math.cos(u * 82.0) * 0.0010;
+
+                    foreBackArr[gx] = evalSpline(foreBackPts, u) + fWave;
+
+                    foreFrontArr[gx] = evalSpline(foreFrontPts, u) + fWave * 0.70;
+
                 }
 
-                midYArr[gx] = bestY;
+                for (let gx = 0; gx < GW; gx++) {
 
-                midPeakArr[gx] = bestP;
+                    const mL = Math.max(0, gx - 3);
+
+                    const mR = Math.min(GW - 1, gx + 3);
+
+                    midSlopeArr[gx] = (midYArr[mR] - midYArr[mL]) * (GW / Math.max(1, mR - mL));
 
 
 
-                const fWave = Math.sin(u * 48.0) * 0.0028 + Math.cos(u * 92.0) * 0.0015;
+                    const hL = Math.max(0, gx - 2);
 
-                foreBackArr[gx] = evalPoly(foreBackPts, u) + fWave;
+                    const hR = Math.min(GW - 1, gx + 2);
 
-                foreFrontArr[gx] = evalPoly(foreFrontPts, u) + fWave * 0.75;
+                    const hScale = GW / Math.max(1, hR - hL);
+
+                    foreBackSlopeArr[gx] = (foreBackArr[hR] - foreBackArr[hL]) * hScale;
+
+                    foreFrontSlopeArr[gx] = (foreFrontArr[hR] - foreFrontArr[hL]) * hScale;
+
+                }
+
+                mountainsCanvas._farArr = farArr;
+
+                mountainsCanvas._midYArr = midYArr;
+
+                mountainsCanvas._midSlopeArr = midSlopeArr;
+
+                mountainsCanvas._foreBackArr = foreBackArr;
+
+                mountainsCanvas._foreBackSlopeArr = foreBackSlopeArr;
+
+                mountainsCanvas._foreFrontArr = foreFrontArr;
+
+                mountainsCanvas._foreFrontSlopeArr = foreFrontSlopeArr;
+
+                mountainsCanvas._cachedGW = GW;
 
             }
 
@@ -3190,7 +3495,7 @@ Item {
 
                         const isNight = isNightPixel(gx * px, wy);
 
-                        const bay = pxRoot.bayer4[bRow | (gx & 3)] / 16.0;
+                        const bay = pxRoot.bayer4Norm[bRow | (gx & 3)];
 
                         let col = "";
 
@@ -3198,39 +3503,37 @@ Item {
 
                         if (v >= midYArr[gx]) {
 
-                            const p = midPeakArr[gx];
-
                             const dvTop = v - midYArr[gx];
 
-                            const dvPeak = Math.max(0.0, v - p.peakY);
+                            const depth = Math.min(1.0, dvTop / 0.22);
 
-                            const depth = Math.min(1.0, dvPeak / Math.max(0.08, p.baseY - p.peakY));
+                            const driftCols = Math.round((-0.028 * depth + Math.sin(depth * 18.0 + u * 12.0) * 0.008 * depth) * GW);
 
+                            const sIdx = Math.max(0, Math.min(GW - 1, gx + driftCols));
 
-
-                            const spineU = p.c + p.drift * depth + Math.sin(depth * p.freq + p.seed) * p.amp * depth;
-
-                            const ribL = spineU - (0.044 * depth + 0.008 * Math.sin(depth * 34.0 + p.seed));
-
-                            const ribR = spineU + (0.056 * depth + 0.010 * Math.cos(depth * 30.0 + p.seed));
+                            const slope = midSlopeArr[sIdx];
 
 
 
-                            const strata = Math.sin(v * 115.0 + u * 35.0 + p.seed) * 0.5 + 0.5;
+                            const strata = Math.sin(v * 112.0 + u * 34.0 + Math.sin(u * 18.0) * 0.9) * 0.5 + 0.5;
 
-                            const rockNoise = Math.sin((u - spineU) * 140.0 + v * 65.0) * 0.5 + 0.5;
+                            const rockNoise = Math.sin(u * 136.0 + v * 62.0 + Math.cos(v * 44.0) * 1.3) * 0.5 + 0.5;
+
+                            const ribWave = Math.sin(u * 58.0 - depth * 11.0 + Math.sin(v * 28.0) * 0.8);
 
                             const onCrest = dvTop < 0.0085;
 
-                            const onSpineEdge = Math.abs(u - spineU) < 0.0038;
+                            const onRidgeLine = Math.abs(slope) < 0.35 && dvTop < 0.095;
+
+                            const isLitFace = slope < (ribWave * 0.22);
 
 
 
-                            if (u < spineU) {
+                            if (isLitFace) {
 
-                                const subShd = (u < ribL && rockNoise < 0.42);
+                                const subShd = (ribWave < -0.58 && rockNoise < 0.44);
 
-                                if (onCrest || onSpineEdge) col = isNight ? rLitRim : lLitRim;
+                                if (onCrest || onRidgeLine) col = isNight ? rLitRim : lLitRim;
 
                                 else if (subShd) col = isNight ? rLitLow : lLitLow;
 
@@ -3242,13 +3545,13 @@ Item {
 
                             } else {
 
-                                const spurCatch = (Math.abs(u - ribR) < 0.0065 || (u > ribR && rockNoise > 0.64));
+                                const spurCatch = (ribWave > 0.62 && rockNoise > 0.56 && depth < 0.85);
 
-                                const gully = (Math.abs(u - (spineU + ribR) * 0.5) < 0.010 && strata < 0.45);
+                                const gully = (ribWave < -0.48 && strata < 0.46);
 
                                 if (onCrest) col = isNight ? rShdRim : lShdRim;
 
-                                else if (spurCatch && depth < 0.85) col = isNight ? rShdRim : lShdRim;
+                                else if (spurCatch) col = isNight ? rShdRim : lShdRim;
 
                                 else if (gully || (bay < 0.36 && strata < 0.34)) col = isNight ? rShdDeep : lShdDeep;
 
@@ -3452,7 +3755,7 @@ Item {
 
 
 
-            function drawHillLayer(yArr, isFront) {
+            function drawHillLayer(yArr, slopeArr, isFront) {
 
                 const startGy = Math.max(0, Math.floor(GH * 0.65));
 
@@ -3472,9 +3775,11 @@ Item {
 
                     for (let gx = 0; gx < GW; gx++) {
 
+                        const u = gx / GW;
+
                         const isNight = isNightPixel(gx * px, wy);
 
-                        const bay = pxRoot.bayer4[bRow | (gx & 3)] / 16.0;
+                        const bay = pxRoot.bayer4Norm[bRow | (gx & 3)];
 
                         let col = "";
 
@@ -3484,23 +3789,33 @@ Item {
 
                             const dv = v - yArr[gx];
 
+                            const slope = slopeArr[gx];
+
+                            const ripple = Math.sin(u * 42.0 + v * 90.0) * 0.003;
+
+                            const slopeMod = slope * 0.0125;
+
                             if (!isNight) {
+
+                                const rimBand = (isFront ? 0.011 : 0.010) + Math.max(0.0, -slope * 0.028);
+
+                                const dvMod = dv + slopeMod + ripple;
 
                                 if (!isFront) {
 
-                                    if (dv < 0.008) col = hillDayRimBack;
+                                    if (dv < rimBand) col = hillDayRimBack;
 
-                                    else if (dv < 0.042) col = bay < 0.35 ? "#a66c3e" : "#b87a44";
+                                    else if (dvMod < 0.044) col = bay < 0.35 ? "#a66c3e" : "#b87a44";
 
                                     else col = bay < 0.42 ? "#84502f" : "#945b36";
 
                                 } else {
 
-                                    if (dv < 0.009) col = hillDayRimFront;
+                                    if (dv < rimBand) col = hillDayRimFront;
 
-                                    else if (dv < 0.038) col = bay < 0.35 ? "#8b4f2b" : "#a15f32";
+                                    else if (dvMod < 0.040) col = bay < 0.35 ? "#8b4f2b" : "#a15f32";
 
-                                    else if (dv < 0.088) col = bay < 0.40 ? "#683822" : "#784226";
+                                    else if (dvMod < 0.090) col = bay < 0.40 ? "#683822" : "#784226";
 
                                     else col = bay < 0.45 ? "#4a2719" : "#59301e";
 
@@ -3508,21 +3823,25 @@ Item {
 
                             } else {
 
+                                const rimBand = (isFront ? 0.010 : 0.009) + Math.max(0.0, slope * 0.022);
+
+                                const dvMod = dv - slopeMod * 0.75 + ripple;
+
                                 if (!isFront) {
 
-                                    if (dv < 0.008) col = hillNightRimBack;
+                                    if (dv < rimBand) col = hillNightRimBack;
 
-                                    else if (dv < 0.042) col = bay < 0.35 ? "#1c3150" : "#223b5e";
+                                    else if (dvMod < 0.044) col = bay < 0.35 ? "#1c3150" : "#223b5e";
 
                                     else col = bay < 0.42 ? "#13223b" : "#182a47";
 
                                 } else {
 
-                                    if (dv < 0.009) col = hillNightRimFront;
+                                    if (dv < rimBand) col = hillNightRimFront;
 
-                                    else if (dv < 0.040) col = bay < 0.35 ? "#14243c" : "#192d4a";
+                                    else if (dvMod < 0.042) col = bay < 0.35 ? "#14243c" : "#192d4a";
 
-                                    else if (dv < 0.090) col = bay < 0.40 ? "#0d192c" : "#112038";
+                                    else if (dvMod < 0.092) col = bay < 0.40 ? "#0d192c" : "#112038";
 
                                     else col = bay < 0.45 ? "#08101e" : "#0b1628";
 
@@ -3566,7 +3885,7 @@ Item {
 
 
 
-            drawHillLayer(foreBackArr, false);
+            drawHillLayer(foreBackArr, foreBackSlopeArr, false);
 
 
 
@@ -3616,7 +3935,7 @@ Item {
 
 
 
-            drawHillLayer(foreFrontArr, true);
+            drawHillLayer(foreFrontArr, foreFrontSlopeArr, true);
 
 
 
@@ -3660,227 +3979,227 @@ Item {
 
     // =========================================================================
 
-    // LAYER 5: ROTATING CLOCK-HAND DIVIDER (CENTERED THROUGH CLOCK PLAQUE)
+    // LAYER 5: ROTATING CLOCK-HAND DIVIDER (PURE 144 FPS GPU ROTATION!)
 
     // =========================================================================
 
-    Canvas {
+    Item {
 
-        id: dividerCanvas
+        id: dividerClip
 
         anchors.fill: parent
 
+        anchors.topMargin: pxRoot.beamH - 2
+
+        anchors.bottomMargin: pxRoot.ledgeH
+
+        clip: true
+
         z: 5
 
-        renderStrategy: Canvas.Cooperative
 
-        onWidthChanged: requestPaint()
 
-        onHeightChanged: requestPaint()
+        Canvas {
 
-        Component.onCompleted: requestPaint()
+            id: dividerBeamCanvas
 
+            readonly property int armLen: Math.ceil(Math.hypot(Math.max(pxRoot.pivotX, pxRoot.width - pxRoot.pivotX), Math.max(pxRoot.pivotY, pxRoot.height - pxRoot.pivotY))) + 32
 
+            width: armLen * 2
 
-        onPaint: {
+            height: 28
 
-            if (!visible || width < 100 || height < 100) return;
+            x: Math.round(pxRoot.pivotX - width * 0.5)
 
-            const ctx = getContext("2d");
+            y: Math.round(pxRoot.pivotY - (pxRoot.beamH - 2) - height * 0.5)
 
-            if (!ctx) return;
+            rotation: pxRoot.displayDivAngle * 57.2957795
 
-            const W = Math.floor(width);
+            layer.enabled: true
 
-            const H = Math.floor(height);
+            renderStrategy: Canvas.Cooperative
 
-            ctx.reset();
+            onWidthChanged: requestPaint()
 
-            ctx.imageSmoothingEnabled = false;
+            Component.onCompleted: requestPaint()
 
 
 
-            const cx = pxRoot.pivotX;
+            onPaint: {
 
-            const cy = pxRoot.pivotY;
+                if (!visible || width < 64 || height <= 0) return;
 
-            const topY = pxRoot.beamH - 2;
+                const ctx = getContext("2d");
 
-            const botY = H - pxRoot.ledgeH;
+                if (!ctx) return;
 
-            const barH = 20;
+                const W = Math.floor(width);
 
-            const halfH = Math.floor(barH * 0.5);
+                const cxBar = Math.floor(W * 0.5);
 
-            const armLen = Math.ceil(Math.hypot(W, H)) + 32;
+                const armLen = cxBar;
 
-            const angle = pxRoot.displayDivAngle;
+                const cyBar = 14;
 
+                const barH = 20;
 
+                const halfH = 10;
 
-            ctx.save();
+                ctx.reset();
 
-            ctx.beginPath();
+                ctx.imageSmoothingEnabled = false;
 
-            ctx.rect(0, topY, W, botY - topY);
+                ctx.save();
 
-            ctx.clip();
+                ctx.translate(cxBar, cyBar);
 
 
 
-            ctx.save();
+                ctx.fillStyle = "rgba(14, 8, 4, 0.22)";
 
-            ctx.translate(cx, cy);
+                ctx.fillRect(-armLen, -halfH - 4, armLen * 2, 2);
 
-            ctx.rotate(angle);
+                ctx.fillRect(-armLen, halfH + 2, armLen * 2, 2);
 
+                ctx.fillStyle = "rgba(14, 8, 4, 0.44)";
 
+                ctx.fillRect(-armLen, -halfH - 2, armLen * 2, 2);
 
-            ctx.fillStyle = "rgba(14, 8, 4, 0.22)";
-
-            ctx.fillRect(-armLen, -halfH - 4, armLen * 2, 2);
-
-            ctx.fillRect(-armLen, halfH + 2, armLen * 2, 2);
-
-            ctx.fillStyle = "rgba(14, 8, 4, 0.44)";
-
-            ctx.fillRect(-armLen, -halfH - 2, armLen * 2, 2);
-
-            ctx.fillRect(-armLen, halfH, armLen * 2, 2);
-
-
-
-            ctx.fillStyle = pxRoot.pxOutline;
-
-            ctx.fillRect(-armLen, -halfH, armLen * 2, barH);
-
-
-
-            ctx.fillStyle = pxRoot.pxBorderGold;
-
-            ctx.fillRect(-armLen, -halfH + 1, armLen * 2, 3);
-
-            ctx.fillRect(-armLen, halfH - 4, armLen * 2, 3);
-
-
-
-            ctx.fillStyle = pxRoot.pxGoldRim;
-
-            ctx.fillRect(-armLen, -halfH + 1, armLen * 2, 1);
-
-            ctx.fillStyle = pxRoot.pxGoldShadow;
-
-            ctx.fillRect(-armLen, -halfH + 3, armLen * 2, 1);
-
-            ctx.fillStyle = "#e0b868";
-
-            ctx.fillRect(-armLen, halfH - 4, armLen * 2, 1);
-
-            ctx.fillStyle = pxRoot.pxGoldShadow;
-
-            ctx.fillRect(-armLen, halfH - 2, armLen * 2, 1);
-
-
-
-            const inY = -halfH + 4;
-
-            const inH = barH - 8;
-
-            ctx.fillStyle = pxRoot.pxWoodDark;
-
-            ctx.fillRect(-armLen, inY, armLen * 2, inH);
-
-            ctx.fillStyle = "#221109";
-
-            ctx.fillRect(-armLen, inY, armLen * 2, 1);
-
-            ctx.fillRect(-armLen, inY + inH - 1, armLen * 2, 1);
-
-
-
-            const cellW = 16;
-
-            for (let x = -armLen; x < armLen; x += cellW) {
-
-                for (let s = 0; s < 14; s += 2) {
-
-                    const dx = x + s;
-
-                    const halfOff = Math.round(Math.abs(s - 6));
-
-                    const ty = -5 + halfOff;
-
-                    const by = 3 - halfOff;
-
-
-
-                    ctx.fillStyle = "#201008";
-
-                    ctx.fillRect(dx + 1, ty, 2, 2);
-
-                    ctx.fillRect(dx + 1, by, 2, 2);
-
-
-
-                    ctx.fillStyle = "#8a5a32";
-
-                    ctx.fillRect(dx, ty, 2, 2);
-
-                    ctx.fillRect(dx, by, 2, 2);
-
-
-
-                    ctx.fillStyle = "#b58246";
-
-                    ctx.fillRect(dx, ty, 1, 1);
-
-                }
+                ctx.fillRect(-armLen, halfH, armLen * 2, 2);
 
 
 
                 ctx.fillStyle = pxRoot.pxOutline;
 
-                ctx.fillRect(x + 5, -2, 4, 4);
+                ctx.fillRect(-armLen, -halfH, armLen * 2, barH);
 
-                ctx.fillStyle = pxRoot.pxGoldMid;
 
-                ctx.fillRect(x + 6, -1, 2, 2);
+
+                ctx.fillStyle = pxRoot.pxBorderGold;
+
+                ctx.fillRect(-armLen, -halfH + 1, armLen * 2, 3);
+
+                ctx.fillRect(-armLen, halfH - 4, armLen * 2, 3);
+
+
 
                 ctx.fillStyle = pxRoot.pxGoldRim;
 
-                ctx.fillRect(x + 6, -1, 1, 1);
+                ctx.fillRect(-armLen, -halfH + 1, armLen * 2, 1);
 
-            }
+                ctx.fillStyle = pxRoot.pxGoldShadow;
+
+                ctx.fillRect(-armLen, -halfH + 3, armLen * 2, 1);
+
+                ctx.fillStyle = "#e0b868";
+
+                ctx.fillRect(-armLen, halfH - 4, armLen * 2, 1);
+
+                ctx.fillStyle = pxRoot.pxGoldShadow;
+
+                ctx.fillRect(-armLen, halfH - 2, armLen * 2, 1);
 
 
 
-            for (let dist = 84; dist < armLen; dist += 76) {
+                const inY = -halfH + 4;
 
-                for (let side = -1; side <= 1; side += 2) {
+                const inH = barH - 8;
 
-                    const bx = side * dist - 2;
+                ctx.fillStyle = pxRoot.pxWoodDark;
+
+                ctx.fillRect(-armLen, inY, armLen * 2, inH);
+
+                ctx.fillStyle = "#221109";
+
+                ctx.fillRect(-armLen, inY, armLen * 2, 1);
+
+                ctx.fillRect(-armLen, inY + inH - 1, armLen * 2, 1);
+
+
+
+                const cellW = 16;
+
+                for (let x = -armLen; x < armLen; x += cellW) {
+
+                    for (let s = 0; s < 14; s += 2) {
+
+                        const dx = x + s;
+
+                        const halfOff = Math.round(Math.abs(s - 6));
+
+                        const ty = -5 + halfOff;
+
+                        const by = 3 - halfOff;
+
+
+
+                        ctx.fillStyle = "#201008";
+
+                        ctx.fillRect(dx + 1, ty, 2, 2);
+
+                        ctx.fillRect(dx + 1, by, 2, 2);
+
+
+
+                        ctx.fillStyle = "#8a5a32";
+
+                        ctx.fillRect(dx, ty, 2, 2);
+
+                        ctx.fillRect(dx, by, 2, 2);
+
+
+
+                        ctx.fillStyle = "#b58246";
+
+                        ctx.fillRect(dx, ty, 1, 1);
+
+                    }
+
+
 
                     ctx.fillStyle = pxRoot.pxOutline;
 
-                    ctx.fillRect(bx, -halfH - 1, 5, barH + 2);
+                    ctx.fillRect(x + 5, -2, 4, 4);
 
-                    ctx.fillStyle = pxRoot.pxBorderGold;
+                    ctx.fillStyle = pxRoot.pxGoldMid;
 
-                    ctx.fillRect(bx + 1, -halfH, 3, barH);
+                    ctx.fillRect(x + 6, -1, 2, 2);
 
                     ctx.fillStyle = pxRoot.pxGoldRim;
 
-                    ctx.fillRect(bx + 1, -halfH, 1, barH - 2);
+                    ctx.fillRect(x + 6, -1, 1, 1);
 
                 }
 
+
+
+                for (let dist = 84; dist < armLen; dist += 76) {
+
+                    for (let side = -1; side <= 1; side += 2) {
+
+                        const bx = side * dist - 2;
+
+                        ctx.fillStyle = pxRoot.pxOutline;
+
+                        ctx.fillRect(bx, -halfH - 1, 5, barH + 2);
+
+                        ctx.fillStyle = pxRoot.pxBorderGold;
+
+                        ctx.fillRect(bx + 1, -halfH, 3, barH);
+
+                        ctx.fillStyle = pxRoot.pxGoldRim;
+
+                        ctx.fillRect(bx + 1, -halfH, 1, barH - 2);
+
+                    }
+
+                }
+
+
+
+                ctx.restore();
+
             }
-
-
-
-            ctx.restore();
-
-            ctx.restore();
 
         }
 
@@ -3901,6 +4220,8 @@ Item {
         anchors.fill: parent
 
         z: 6
+
+        layer.enabled: true
 
         renderStrategy: Canvas.Cooperative
 
@@ -3978,127 +4299,223 @@ Item {
 
 
 
-            // Natural stepped hillside crag on the left (wider & organically tapered into the hills)
+            // Single continuous monolithic pixel-art stone cliff on the left (flush to x=0, zero gaps!)
 
             const cliffH = Math.round(H * 0.38);
 
             const cliffStartY = ledgeTop - cliffH;
 
-            const rows = 5;
+            const maxCliffW = Math.round(Math.min(320, W * 0.20));
 
-            const rowH = Math.ceil(cliffH / rows);
+            const shoulderW = maxCliffW + 96;
 
-            const maxCliffW = Math.round(Math.min(310, W * 0.19));
+            const px = 2;
+
+            const cliffRows = Math.ceil(cliffH / px);
+
+            const edgeCol = new Int32Array(cliffRows);
+
+            const fireWarm = pxRoot.fireLit ? Math.min(0.28, pxRoot.fireIntensity * 0.28) : 0.0;
+
+            const cliffPal = cliffRockPalette(0, 0.24 + fireWarm);
+
+            const cliffPalWarm = cliffRockPalette(1, 0.42 + fireWarm);
 
             const shelfDecor = [];
 
 
 
-            ctx.fillStyle = "#201611";
+            // Precompute smooth continuous rock-slope silhouette tapering naturally into the hills & ledge
 
-            ctx.beginPath();
+            function smoothStep01(edge0, edge1, x) {
 
-            ctx.moveTo(0, cliffStartY + 12);
+                const k = Math.max(0.0, Math.min(1.0, (x - edge0) / Math.max(0.0001, edge1 - edge0)));
 
-            for (let r = 0; r <= rows; r++) {
-
-                const progress = r / rows;
-
-                const prof = 0.22 + 0.72 * Math.pow(progress, 0.92);
-
-                ctx.lineTo(Math.round(maxCliffW * prof), cliffStartY + r * rowH);
+                return k * k * (3.0 - 2.0 * k);
 
             }
 
-            ctx.lineTo(0, ledgeTop);
+            const footProf = shoulderW / Math.max(1, maxCliffW);
 
-            ctx.closePath();
+            for (let gy = 0; gy < cliffRows; gy++) {
 
-            ctx.fill();
+                const t = gy / Math.max(1, cliffRows - 1);
 
+                const baseCurve = 0.22 + 0.72 * Math.pow(t, 0.88);
 
+                const terrace1 = 0.065 * smoothStep01(0.20, 0.34, t);
 
-            for (let r = 0; r < rows; r++) {
+                const terrace2 = 0.085 * smoothStep01(0.48, 0.62, t);
 
-                const ry = cliffStartY + r * rowH;
+                const footSpread = Math.max(0.0, footProf - 1.09) * smoothStep01(0.74, 1.00, t);
 
-                const progress = (r + 1) / rows;
-
-                const profile = 0.26 + 0.74 * Math.pow(progress, 0.90) + (r === 2 ? 0.04 : 0.0);
-
-                const rowW = Math.round(maxCliffW * profile);
+                const prof = baseCurve + terrace1 + terrace2 + footSpread;
 
 
 
-                let curX = -16;
+                const crag = (Math.sin(t * 21.0 + 0.7) * 4.5
 
-                let bIdx = 0;
+                            + Math.cos(t * 43.0 + 1.9) * 2.8
 
-                while (curX < rowW) {
+                            + Math.sin(t * 85.0) * 1.5) * smoothStep01(0.0, 0.08, t) * (1.0 - smoothStep01(0.88, 1.0, t));
 
-                    const remain = rowW - curX;
+                const wPx = Math.max(24, Math.round(maxCliffW * prof + crag));
 
-                    const bw = remain < 72
+                edgeCol[gy] = Math.ceil(wPx / px);
 
-                        ? Math.max(46, remain + 18)
-
-                        : Math.round(68 + pxRoot.hash01(r * 17 + bIdx, 71) * 44);
-
-                    const jitterY = Math.round((pxRoot.hash01(r * 7, bIdx * 19) - 0.5) * 8);
-
-                    const by = ry + jitterY - 6;
-
-                    const bh = Math.round(rowH * (1.22 + pxRoot.hash01(r * 13, bIdx * 29) * 0.20));
-
-                    const isRightEdge = (curX + bw >= rowW - 8);
-
-                    const seed = r * 47 + bIdx * 19 + 11;
+            }
 
 
 
-                    ctx.fillStyle = "rgba(16, 10, 7, 0.34)";
+            // Guarantee smooth outward foot merge into the flagstone ledge
 
-                    ctx.fillRect(Math.max(0, curX + 6), by + bh - 4, Math.max(10, bw - 10), 5);
-
-
-
-                    pxRoot.drawOrganicRock(
-
-                        ctx, curX, by, bw, bh, seed,
-
-                        cliffRockPalette(r + bIdx, isRightEdge ? 0.40 : 0.12),
-
-                        isRightEdge ? 0.62 : 0.35, -0.80, 2
-
-                    );
+            const cliffFootX = edgeCol[cliffRows - 1] * px;
 
 
 
-                    if (isRightEdge && r % 2 === 0) {
+            // Soft contact shadow directly underneath the cliff base
 
-                        shelfDecor.push({ x: curX + Math.max(8, bw - 34), y: by + 2, kind: "drape" });
+            ctx.fillStyle = "rgba(12, 8, 5, 0.42)";
+
+            ctx.fillRect(0, ledgeTop - 3, cliffFootX + 8, 5);
+
+
+
+            // Single scanline pass with horizontal run-length batching
+
+            for (let gy = 0; gy < cliffRows; gy++) {
+
+                const cols = edgeCol[gy];
+
+                const prevCols = gy > 0 ? edgeCol[gy - 1] : 0;
+
+                const nextCols = gy + 1 < cliffRows ? edgeCol[gy + 1] : cols;
+
+                const py = cliffStartY + gy * px;
+
+                const t = gy / Math.max(1, cliffRows - 1);
+
+                const bRow = (gy & 3) << 2;
+
+                let runCol = "";
+
+                let runStart = -1;
+
+
+
+                for (let gx = 0; gx < cols; gx++) {
+
+                    const bay = pxRoot.bayer4Norm[bRow | (gx & 3)];
+
+                    const isTopOuter = (gy === 0) || (gx >= prevCols);
+
+                    const isRightOuter = (gx === cols - 1) || (gy + 1 < cliffRows && gx >= nextCols);
+
+                    const onTerraceStep = (gy > 0 && gx >= prevCols);
+
+                    const onTopRim = (gy <= 2) || (gx >= edgeCol[gy - 2] - 1);
+
+
+
+                    let col = "";
+
+                    if (isTopOuter || isRightOuter) {
+
+                        col = cliffPal.outline;
+
+                    } else if (onTerraceStep) {
+
+                        col = (gx - prevCols <= 2 || bay < 0.45) ? cliffPalWarm.rim : cliffPalWarm.hi;
+
+                    } else if (onTopRim) {
+
+                        col = bay < 0.58 ? cliffPalWarm.rim : cliffPalWarm.hi;
+
+                    } else {
+
+                        // Continuous monolithic stone planes: sedimentary strata + gentle angular facets + rare cracks
+
+                        const strataWave = Math.sin(gy * 0.24 + Math.sin(gx * 0.055) * 1.4);
+
+                        const facetWave = Math.sin(gx * 0.048 - gy * 0.032 + 0.6) * 0.65
+
+                                        + Math.cos(gx * 0.095 + gy * 0.065) * 0.35;
+
+                        const edgeProx = (cols - 1 - gx) / Math.max(1, cols);
+
+                        const shade = (0.48 - t * 0.30) + (edgeProx < 0.14 ? 0.22 : 0.0) + facetWave * 0.22 + strataWave * 0.09;
+
+
+
+                        // Subtle carved vertical/diagonal rock fissures (never closed boulder loops)
+
+                        const crackA = Math.abs((gx + Math.floor(Math.sin(gy * 0.14) * 3)) - Math.round(cols * 0.42)) <= 0
+
+                                    && gy > 18 && gy < cliffRows - 14 && strataWave > -0.35;
+
+                        const crackB = Math.abs((gx - Math.floor(Math.cos(gy * 0.11) * 3)) - Math.round(cols * 0.72)) <= 0
+
+                                    && gy > Math.floor(cliffRows * 0.38) && gy < cliffRows - 22 && strataWave < 0.42;
+
+
+
+                        if (crackA || crackB) {
+
+                            col = bay < 0.55 ? cliffPal.deep : cliffPal.shd;
+
+                        } else if (strataWave > 0.86 && shade > 0.18) {
+
+                            col = bay < 0.50 ? cliffPal.hi : cliffPal.mid;
+
+                        } else if (shade > 0.52) {
+
+                            col = bay < 0.38 ? cliffPalWarm.rim : cliffPalWarm.hi;
+
+                        } else if (shade > 0.30) {
+
+                            col = bay < 0.36 ? cliffPal.hi : cliffPal.mid;
+
+                        } else if (shade > 0.12) {
+
+                            col = bay < 0.32 ? cliffPal.shd : cliffPal.mid;
+
+                        } else if (shade > -0.06) {
+
+                            col = bay < 0.34 ? cliffPal.deep : cliffPal.shd;
+
+                        } else {
+
+                            col = cliffPal.deep;
+
+                        }
 
                     }
 
-                    if (r === 0 && bIdx % 2 === 0) {
 
-                        shelfDecor.push({ x: curX + Math.floor(bw * 0.25), y: by - 4, kind: "grass" });
 
-                    } else if (isRightEdge && (r === 1 || r === 3)) {
+                    if (col !== runCol) {
 
-                        shelfDecor.push({ x: curX + Math.max(8, bw - 24), y: by - 4, kind: "grass" });
+                        if (runCol !== "") {
+
+                            ctx.fillStyle = runCol;
+
+                            ctx.fillRect(runStart * px, py, (gx - runStart) * px, px);
+
+                        }
+
+                        runCol = col;
+
+                        runStart = gx;
 
                     }
 
-                    if (r === 2 && isRightEdge) {
+                }
 
-                        shelfDecor.push({ x: curX + Math.max(6, bw - 20), y: by - 3, kind: "berry" });
+                if (runCol !== "") {
 
-                    }
+                    ctx.fillStyle = runCol;
 
-                    curX += Math.round(bw * 0.76);
-
-                    bIdx++;
+                    ctx.fillRect(runStart * px, py, (cols - runStart) * px, px);
 
                 }
 
@@ -4106,45 +4523,31 @@ Item {
 
 
 
-            // Stepping boulders tapering gently onto the stone ledge
+            // Natural moss drapes, grass tufts & autumn berries anchored strictly to cliff crest & shelves
 
-            const step1X = Math.round(maxCliffW * 0.76);
+            const rCrest = 0;
 
-            const step1Y = ledgeTop - 42;
+            const rShelf1 = Math.min(cliffRows - 1, Math.round(cliffRows * 0.28));
 
-            const step1W = 94;
+            const rShelf2 = Math.min(cliffRows - 1, Math.round(cliffRows * 0.56));
 
-            ctx.fillStyle = "rgba(14, 10, 6, 0.38)";
+            const rShelf3 = Math.min(cliffRows - 1, Math.round(cliffRows * 0.81));
 
-            ctx.fillRect(step1X + 6, ledgeTop - 4, step1W - 8, 5);
+            shelfDecor.push({ x: 8, y: cliffStartY - 4, kind: "grass" });
 
-            pxRoot.drawOrganicRock(ctx, step1X, step1Y, step1W, 46, 211, cliffRockPalette(1, 0.45), 0.55, -0.82, 2);
+            shelfDecor.push({ x: Math.max(12, Math.round(edgeCol[rCrest] * px * 0.45)), y: cliffStartY + 1, kind: "drape" });
 
-            shelfDecor.push({ x: step1X + 20, y: step1Y + 2, kind: "drape" });
+            shelfDecor.push({ x: Math.max(16, edgeCol[rShelf1] * px - 30), y: cliffStartY + rShelf1 * px - 2, kind: "drape" });
 
-            shelfDecor.push({ x: step1X + 54, y: step1Y - 4, kind: "grass" });
+            shelfDecor.push({ x: Math.max(18, edgeCol[rShelf1] * px - 18), y: cliffStartY + rShelf1 * px - 5, kind: "berry" });
 
+            shelfDecor.push({ x: Math.max(20, edgeCol[rShelf2] * px - 34), y: cliffStartY + rShelf2 * px - 4, kind: "grass" });
 
+            shelfDecor.push({ x: Math.max(24, edgeCol[rShelf2] * px - 56), y: cliffStartY + rShelf2 * px + 1, kind: "drape" });
 
-            const step2X = step1X + 60;
+            shelfDecor.push({ x: Math.max(28, edgeCol[rShelf3] * px - 42), y: cliffStartY + rShelf3 * px, kind: "moss" });
 
-            const step2Y = ledgeTop - 24;
-
-            const step2W = 74;
-
-            ctx.fillStyle = "rgba(14, 10, 6, 0.36)";
-
-            ctx.fillRect(step2X + 4, ledgeTop - 3, step2W - 6, 4);
-
-            pxRoot.drawOrganicRock(ctx, step2X, step2Y, step2W, 28, 307, cliffRockPalette(2, 0.40), 0.55, -0.82, 2);
-
-            shelfDecor.push({ x: step2X + 22, y: step2Y + 1, kind: "moss" });
-
-
-
-            pxRoot.drawOrganicRock(ctx, step2X + step2W - 6, ledgeTop - 12, 24, 14, 419, cliffRockPalette(0, 0.35), 0.5, -0.85, 2);
-
-            pxRoot.drawOrganicRock(ctx, step2X + step2W + 14, ledgeTop - 8, 16, 10, 523, cliffRockPalette(3, 0.30), 0.5, -0.85, 2);
+            shelfDecor.push({ x: Math.max(32, edgeCol[rShelf3] * px - 22), y: cliffStartY + rShelf3 * px - 4, kind: "grass" });
 
 
 
@@ -4286,7 +4689,7 @@ Item {
 
                         const cxS = x + sw * 0.5;
 
-                        if (cxS > step2X + step2W && Math.abs(cxS - fireX) > 48) {
+                        if (cxS > cliffFootX && Math.abs(cxS - fireX) > 48) {
 
                             const hr = pxRoot.hash01(idx, 59);
 
@@ -4798,6 +5201,8 @@ Item {
 
         Rectangle {
 
+            id: campGlow
+
             visible: pxRoot.fireLit && pxRoot.animOk
 
             x: -10; y: 40
@@ -4806,19 +5211,9 @@ Item {
 
             color: pxRoot.pxLanternAmber
 
-            opacity: 0.25 * pxRoot.fireIntensity
+            opacity: (0.23 + 0.065 * Math.sin(pxRoot.firePhase * 4.7) + 0.028 * Math.sin(pxRoot.firePhase * 11.3)) * pxRoot.fireIntensity
 
-            SequentialAnimation on opacity {
-
-                running: pxRoot.visible && pxRoot.fireLit && pxRoot.animOk && !pxRoot.isSuccess
-
-                loops: Animation.Infinite
-
-                NumberAnimation { to: 0.16 * pxRoot.fireIntensity; duration: 420; easing.type: Easing.InOutSine }
-
-                NumberAnimation { to: 0.31 * pxRoot.fireIntensity; duration: 420; easing.type: Easing.InOutSine }
-
-            }
+            scale: 1.0 + 0.035 * Math.sin(pxRoot.firePhase * 6.1)
 
         }
 
@@ -5306,6 +5701,44 @@ Item {
 
         }
 
+        // 144 FPS pure-GPU rising campfire embers (zero Canvas repaints, zero allocations)
+
+        Repeater {
+
+            model: pxRoot.emberSeeds
+
+            delegate: Rectangle {
+
+                id: emberSpark
+
+                required property var modelData
+
+                visible: pxRoot.fireLit && pxRoot.animOk && !pxRoot.isSuccess
+
+                width: modelData.sz
+
+                height: modelData.sz
+
+                color: modelData.col
+
+                readonly property real t: (pxRoot.firePhase * modelData.spd + modelData.phase) % 1.0
+
+                opacity: t < 0.15 ? (t / 0.15) * 0.92 : Math.max(0.0, (1.0 - t) * 0.92)
+
+                transform: Translate {
+
+                    x: emberSpark.modelData.x0 + Math.sin(emberSpark.t * 6.283185 + emberSpark.modelData.phase * 9.0) * 6.0 + emberSpark.t * emberSpark.modelData.drift
+
+                    y: 126.0 - emberSpark.t * 62.0
+
+                }
+
+            }
+
+        }
+
+
+
     }
 
 
@@ -5453,6 +5886,8 @@ Item {
                     width: 206
 
                     height: 62
+
+                    layer.enabled: true
 
                     renderStrategy: Canvas.Cooperative
 
@@ -6208,6 +6643,10 @@ Item {
 
         property real cardPopScale: pxRoot.animOk ? 0.84 : 1.0
 
+        layer.enabled: cardPopAnim.running
+
+        layer.smooth: true
+
         Component.onCompleted: {
 
             if (pxRoot.animOk) cardPopAnim.start();
@@ -6422,7 +6861,7 @@ Item {
 
                     radius: 2
 
-                    color: Qt.alpha(pxRoot.pxGoldBg, 0.92)
+                    color: pxRoot.cGoldBg92
 
                     border.width: 1
 
@@ -6574,7 +7013,7 @@ Item {
 
                                 : (pxRoot.isSuccess ? pxRoot.pxEmerald
 
-                                : (pxRoot.passLen > 0 ? Qt.alpha(pxRoot.pxGoldLight, 0.58) : Qt.alpha(pxRoot.pxGoldLight, 0.34)))
+                                : (pxRoot.passLen > 0 ? pxRoot.cGoldLight58 : pxRoot.cGoldLight34))
 
 
 
@@ -6910,7 +7349,7 @@ Item {
 
                             font.pixelSize: pxRoot.safeFs(9)
 
-                            color: Qt.alpha(pxRoot.pxGoldLight, 0.72)
+                            color: pxRoot.cGoldLight72
 
                         }
 
@@ -7008,11 +7447,11 @@ Item {
 
                     color: pxRoot.isSuccess ? pxRoot.pxEmerald
 
-                         : (unlockMa.containsMouse ? pxRoot.pxCrimsonLight : Qt.alpha(pxRoot.pxCrimson, 0.90))
+                         : (unlockMa.containsMouse ? pxRoot.pxCrimsonLight : pxRoot.cCrimson90)
 
                     border.width: 1
 
-                    border.color: pxRoot.isSuccess ? "#a8ffd4" : Qt.alpha(pxRoot.pxGoldLight, 0.56)
+                    border.color: pxRoot.isSuccess ? "#a8ffd4" : pxRoot.cGoldLight56
 
                     scale: unlockMa.pressed ? 0.92 : (unlockMa.containsMouse ? 1.04 : 1.0)
 
@@ -7398,7 +7837,7 @@ Item {
 
                     border.width: sel ? 1 : (pwMa.containsMouse ? 1 : 0)
 
-                    border.color: sel ? Qt.alpha(pxRoot.pxGoldLight, 0.52) : Qt.alpha(pxRoot.pxBorderGold, 0.36)
+                    border.color: sel ? pxRoot.cGoldLight52 : pxRoot.cGoldLine36
 
 
 
@@ -7490,7 +7929,7 @@ Item {
 
                 anchors.verticalCenter: parent.verticalCenter
 
-                color: testMa.containsMouse ? Qt.alpha(pxRoot.pxGoldBg, 0.36) : Qt.rgba(0.92, 0.72, 0.30, 0.16)
+                color: testMa.containsMouse ? pxRoot.cGoldBg36 : Qt.rgba(0.92, 0.72, 0.30, 0.16)
 
                 border.width: 1
 

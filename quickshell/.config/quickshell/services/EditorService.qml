@@ -2,6 +2,7 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import "../theme"
 
 Singleton {
     id: root
@@ -98,8 +99,14 @@ Singleton {
         function toggle(): void { root.smartToggle(); }
         function open(path: string): void { root.openFile(path, 0); }
         function openAt(path: string, line: int): void { root.openFile(path, line); }
-        function cycleSize(): void { root.cycleSizeMode(); }
-        function setMode(mode: string): void { root.setSizeMode(mode); }
+        function cycleSize(): void {
+            if (!Theme.isSlotEnabled("CodeEditor")) return;
+            root.cycleSizeMode();
+        }
+        function setMode(mode: string): void {
+            if (!Theme.isSlotEnabled("CodeEditor")) return;
+            root.setSizeMode(mode);
+        }
         function close(): void { root.requestHide(); }
     }
 
@@ -339,11 +346,19 @@ Singleton {
             requestHide();
             return;
         }
+        if (!Theme.isSlotEnabled("CodeEditor")) {
+            console.info("[StylePack] Slot disabled in active style: CodeEditor");
+            return;
+        }
         // Let shell.qml check if FileManager is currently open on an editable file
         requestFileManagerCheckForToggle();
     }
 
     function finishSmartToggleNoFm() {
+        if (!Theme.isSlotEnabled("CodeEditor")) {
+            console.info("[StylePack] Slot disabled in active style: CodeEditor");
+            return;
+        }
         openedFromFileManager = false;
         sourceRect = { x: 0, y: 0, width: 0, height: 0 };
         visible = true;
@@ -352,6 +367,10 @@ Singleton {
     }
 
     function openFromFileManager(filePath, rect, dirPath) {
+        if (!Theme.isSlotEnabled("CodeEditor")) {
+            console.info("[StylePack] Slot disabled in active style: CodeEditor");
+            return;
+        }
         openedFromFileManager = true;
         returnDir = dirPath || "";
         returnFilePath = normalizePath(filePath);
@@ -443,6 +462,10 @@ Singleton {
     }
 
     function openScratchTab(initialText, label) {
+        if (!Theme.isSlotEnabled("CodeEditor")) {
+            console.info("[StylePack] Slot disabled in active style: CodeEditor");
+            return;
+        }
         let id = _nextTabId++;
         let tab = {
             id: id,
@@ -539,6 +562,10 @@ Singleton {
         };
         let existing = findTabByPath(absTemp);
         if (existing !== -1) {
+            if (!Theme.isSlotEnabled("CodeEditor")) {
+                console.info("[StylePack] Slot disabled in active style: CodeEditor");
+                return;
+            }
             _replaceTabAt(existing, { archiveContext: ctx });
             activeTabIndex = existing;
             visible = true;
@@ -604,6 +631,10 @@ Singleton {
     }
 
     function openFile(rawPath, lineNum) {
+        if (!Theme.isSlotEnabled("CodeEditor")) {
+            console.info("[StylePack] Slot disabled in active style: CodeEditor");
+            return;
+        }
         let absPath = normalizePath(rawPath);
         if (!absPath) {
             visible = true;

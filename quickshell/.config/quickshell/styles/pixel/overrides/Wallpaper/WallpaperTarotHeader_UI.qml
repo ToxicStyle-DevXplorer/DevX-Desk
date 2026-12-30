@@ -1,1256 +1,621 @@
 pragma ComponentBehavior: Bound
 
-
-
 import QtQuick
-
 import QtQuick.Layouts
 
-
-
 Item {
-
     id: hdr
 
-
-
     required property var wall
-
     required property string serifFont
-
     property alias searchInput: searchInput
-
     property real uiScale: 1.0
 
-
-
     readonly property real s: uiScale
+    readonly property int px: Math.max(2, Math.round(2 * s))
+    readonly property string pixelFont: wall.fontPixel || serifFont || "monospace"
 
-    readonly property color cGold: "#d4af37"
-
-    readonly property color cGoldBright: "#f4dc86"
-
-    readonly property color cGoldDim: "#8f7222"
-
-    readonly property color cBurgundy: "#5c1a28"
-
-    readonly property color cWaxCrimson: "#7d1c2e"
-
-    readonly property color cObsidian: "#0d0c12"
-
-    readonly property color cIvory: "#f5ebd6"
-
-
+    readonly property color cGold: wall.cGold
+    readonly property color cGoldBright: wall.cGoldBright
+    readonly property color cGoldSpec: wall.cGoldSpec
+    readonly property color cGoldDim: wall.cBronzeDark
+    readonly property color cBronzeDeep: wall.cBronzeDeep
+    readonly property color cBurgundy: wall.cBurgundy
+    readonly property color cBurgundyDeep: wall.cBurgundyDeep
+    readonly property color cBurgundyLit: wall.cBurgundyLit
+    readonly property color cWaxCrimson: wall.cWaxCrimson
+    readonly property color cObsidian: wall.cObsidian
+    readonly property color cBgDeep: wall.cPixelBgDeep
+    readonly property color cPanel: wall.cPixelPanel
+    readonly property color cSlate: wall.cPixelSlate
+    readonly property color cIvory: wall.cIvory
+    readonly property color cStatic: wall.cPixelStatic
+    readonly property color cLive: wall.cPixelLive
 
     readonly property string activeTitle: {
-
         const it = wall.activeItem;
-
         if (!it) return wall.isScanning ? "SCANNING ARCHIVE" : "NO WALLPAPERS";
-
         return it._cleanName || ((it.path || "").split("/").pop().replace(/\.[^/.]+$/, "").replace(/[_\-]+/g, " ").toUpperCase());
-
     }
-
-
 
     function aspectRatioLabel(w: int, h: int): string {
-
         if (w <= 0 || h <= 0) return "";
-
         const ratio = w / h;
-
         if (Math.abs(ratio - 16 / 9) < 0.08) return "16:9";
-
         if (Math.abs(ratio - 16 / 10) < 0.08) return "16:10";
-
         if (Math.abs(ratio - 21 / 9) < 0.14) return "21:9";
-
         if (Math.abs(ratio - 4 / 3) < 0.08) return "4:3";
-
         if (Math.abs(ratio - 3 / 2) < 0.08) return "3:2";
-
         return (Math.round(ratio * 10) / 10).toString() + ":1";
-
     }
-
-
 
     readonly property string metaLine: {
-
-        if (wall.confirmDelete) return "PRESS DEL / X AGAIN TO TRASH  \u00b7  ESC TO CANCEL";
-
+        if (wall.confirmDelete) return "PRESS DEL / X AGAIN TO TRASH  ::  ESC TO CANCEL";
         if (wall.statusFlashText !== "") return wall.statusFlashText;
-
         const it = wall.activeItem;
-
         if (!it) return "ARCHIVE READY";
-
         const parts = [];
-
-        if (it.w > 0 && it.h > 0) parts.push(it.w + "\u00d7" + it.h);
-
+        if (it.w > 0 && it.h > 0) parts.push(it.w + "x" + it.h);
         const rInfo = wall.resolutionMeta(it.w, it.h);
-
         if (rInfo && rInfo.tag) parts.push(rInfo.tag);
-
         if (it.isVideo) parts.push("LIVE VIDEO");
-
         else if (it.isAnimated) parts.push("ANIMATED");
-
-        else parts.push("GOLDEN HOUR");
-
+        else parts.push("STATIC");
         const ar = aspectRatioLabel(it.w, it.h);
-
         if (ar !== "") parts.push(ar);
-
-        return parts.join("  \u00b7  ");
-
+        return parts.join("  |  ");
     }
 
+    readonly property string activeFilterId: wall.mediaFilter || "all"
 
-
-    readonly property string activeCatId: {
-
-        if (wall.selectedCategory && wall.selectedCategory !== "all") return wall.selectedCategory;
-
-        return "all";
-
-    }
-
-
-
-    readonly property var categoryModel: [
-
-        { id: "all",     label: "ALL",     yOff: 4,  rot: -2.6 },
-
-        { id: "castles", label: "CASTLES", yOff: 1,  rot: -1.1 },
-
-        { id: "mages",   label: "MAGES",   yOff: 0,  rot:  0.0 },
-
-        { id: "forests", label: "FORESTS", yOff: 1,  rot:  1.1 },
-
-        { id: "night",   label: "NIGHT",   yOff: 4,  rot:  2.6 }
-
+    readonly property var filterModel: [
+        { id: "all",    label: "ALL",    count: wall.totalAllowedCount, accent: hdr.cGoldBright },
+        { id: "static", label: "STATIC", count: wall.staticCount,       accent: hdr.cStatic },
+        { id: "live",   label: "LIVE",   count: wall.liveCount,         accent: hdr.cLive }
     ]
 
-
-
-    function selectCategory(catId: string): void {
-
-        if (catId === "all") {
-
-            wall.selectedCategory = "all";
-
-            wall.onlyFavorites = false;
-
+    function selectMediaFilter(filterId: string): void {
+        if (filterId === "all") {
             wall.mediaFilter = "all";
-
+            wall.onlyFavorites = false;
             wall.selectedClusterHex = "";
-
             wall.searchOpen = false;
-
             wall.searchQuery = "";
-
         } else {
-
-            wall.selectedCategory = (wall.selectedCategory === catId) ? "all" : catId;
-
             wall.onlyFavorites = false;
-
-            wall.mediaFilter = "all";
-
             wall.searchOpen = false;
-
+            wall.setMediaFilter(filterId);
         }
-
         wall.keyScope.forceActiveFocus();
-
     }
-
-
 
     width: Math.min(parent ? parent.width : 1280, Math.round(980 * s))
-
     implicitHeight: col.implicitHeight
-
     height: implicitHeight
 
-
-
     Column {
-
         id: col
-
         anchors.top: parent.top
-
         anchors.horizontalCenter: parent.horizontalCenter
-
-        spacing: Math.round(4 * hdr.s)
-
-
+        spacing: hdr.px * 4
 
         // =====================================================================
-
-        // 1. ПАРЯЩАЯ БАРХАТНАЯ БОРДОВО-ЗОЛОТАЯ ГЕРАЛЬДИЧЕСКАЯ ЛЕНТА-БАННЕР
-
+        // 1. 16-BIT ПИКСЕЛЬНЫЙ ГЕРАЛЬДИЧЕСКИЙ БАННЕР-ЛЕНТА
         // =====================================================================
-
         Item {
-
             id: ribbonBox
-
             anchors.horizontalCenter: parent.horizontalCenter
-
-            readonly property real maxTitleW: Math.round(520 * hdr.s)
-
-            readonly property real measuredW: Math.min(maxTitleW, Math.max(240 * hdr.s, titleText.implicitWidth + 52 * hdr.s))
-
-            width: measuredW + Math.round(280 * hdr.s)
-
-            height: Math.round(104 * hdr.s)
-
-
+            readonly property int maxTitleW: Math.round(520 * hdr.s)
+            readonly property int bodyW: Math.ceil(Math.min(maxTitleW, Math.max(240 * hdr.s, titleText.implicitWidth + 56 * hdr.s)) / hdr.px) * hdr.px
+            width: bodyW + hdr.px * 56
+            height: hdr.px * 38
 
             Canvas {
-
                 id: ribbonCanvas
-
                 anchors.fill: parent
-
                 renderStrategy: Canvas.Cooperative
-
                 Component.onCompleted: requestPaint()
-
                 onWidthChanged: requestPaint()
-
                 onHeightChanged: requestPaint()
 
-
-
-                onPaint: {
-
-                    if (width <= 0 || height <= 0) return;
-
-                    const ctx = getContext("2d");
-
-                    ctx.clearRect(0, 0, width, height);
-
-
-
-                    const s = hdr.s;
-
-                    const cx = width * 0.5;
-
-                    const topY = 30 * s;
-
-                    const ribH = 44 * s;
-
-                    const arch = 11 * s;
-
-                    const bodyHalf = Math.max(120 * s, (width - 244 * s) * 0.5);
-
-
-
-                    // Металлический градиент античного золота для филиграни и рамок
-
-                    const goldGrad = ctx.createLinearGradient(cx - bodyHalf - 110 * s, topY - 16 * s, cx + bodyHalf + 110 * s, topY + ribH + 22 * s);
-
-                    goldGrad.addColorStop(0.00, "#7a5d1c");
-
-                    goldGrad.addColorStop(0.18, "#d4af37");
-
-                    goldGrad.addColorStop(0.36, "#f6df8f");
-
-                    goldGrad.addColorStop(0.50, "#d4af37");
-
-                    goldGrad.addColorStop(0.66, "#f6df8f");
-
-                    goldGrad.addColorStop(0.84, "#b78f2c");
-
-                    goldGrad.addColorStop(1.00, "#6e5317");
-
-
-
-                    function drawRubyBud(bx, by, r) {
-
-                        ctx.save();
-
-                        ctx.beginPath();
-
-                        ctx.ellipse(bx, by, r * 1.15, r * 0.78, 0, 0, Math.PI * 2);
-
-                        ctx.fillStyle = "#7d1c2e";
-
-                        ctx.fill();
-
-                        ctx.strokeStyle = "#f4dc86";
-
-                        ctx.lineWidth = Math.max(0.8, 1.0 * s);
-
-                        ctx.stroke();
-
-                        ctx.fillStyle = "rgba(255, 240, 210, 0.72)";
-
-                        ctx.beginPath();
-
-                        ctx.arc(bx - r * 0.3, by - r * 0.2, Math.max(0.8, r * 0.25), 0, Math.PI * 2);
-
-                        ctx.fill();
-
-                        ctx.restore();
-
-                    }
-
-
-
-                    // 1.1. Симметричные ласточкины хвосты и ажурные завитки Art Nouveau по бокам
-
-                    for (let side = -1; side <= 1; side += 2) {
-
-                        ctx.save();
-
-                        ctx.translate(cx, topY + ribH * 0.5);
-
-                        ctx.scale(side, 1);
-
-                        ctx.lineCap = "round";
-
-                        ctx.lineJoin = "round";
-
-
-
-                        const tailX = bodyHalf - 8 * s;
-
-
-
-                        // Задняя теневая складка ленты
-
-                        ctx.beginPath();
-
-                        ctx.moveTo(tailX - 4 * s, 10 * s);
-
-                        ctx.lineTo(tailX + 18 * s, 16 * s);
-
-                        ctx.lineTo(tailX + 8 * s, 32 * s);
-
-                        ctx.lineTo(tailX - 10 * s, 26 * s);
-
-                        ctx.closePath();
-
-                        ctx.fillStyle = "#3b280b";
-
-                        ctx.fill();
-
-
-
-                        // Изогнутый золотой ласточкин хвост
-
-                        ctx.beginPath();
-
-                        ctx.moveTo(tailX + 2 * s, 6 * s);
-
-                        ctx.quadraticCurveTo(tailX + 34 * s, 4 * s, tailX + 58 * s, 16 * s);
-
-                        ctx.lineTo(tailX + 42 * s, 26 * s);
-
-                        ctx.lineTo(tailX + 56 * s, 38 * s);
-
-                        ctx.quadraticCurveTo(tailX + 26 * s, 36 * s, tailX - 2 * s, 28 * s);
-
-                        ctx.closePath();
-
-                        const tailG = ctx.createLinearGradient(tailX, 6 * s, tailX + 58 * s, 38 * s);
-
-                        tailG.addColorStop(0.00, "#664c16");
-
-                        tailG.addColorStop(0.32, "#c89f32");
-
-                        tailG.addColorStop(0.55, "#f4dc86");
-
-                        tailG.addColorStop(0.82, "#a17d24");
-
-                        tailG.addColorStop(1.00, "#5c4312");
-
-                        ctx.fillStyle = tailG;
-
-                        ctx.fill();
-
-                        ctx.strokeStyle = "#f4dc86";
-
-                        ctx.lineWidth = Math.max(0.9, 1.15 * s);
-
-                        ctx.stroke();
-
-
-
-                        // Пышная филигрань аканта и завитки сверху/сбоку от ленты
-
-                        ctx.strokeStyle = goldGrad;
-
-                        ctx.lineWidth = Math.max(1.2, 1.8 * s);
-
-                        ctx.beginPath();
-
-                        ctx.moveTo(bodyHalf - 4 * s, -4 * s);
-
-                        ctx.bezierCurveTo(bodyHalf + 26 * s, -24 * s, bodyHalf + 68 * s, -28 * s, bodyHalf + 88 * s, -12 * s);
-
-                        ctx.bezierCurveTo(bodyHalf + 104 * s, 2 * s, bodyHalf + 86 * s, 22 * s, bodyHalf + 68 * s, 12 * s);
-
-                        ctx.bezierCurveTo(bodyHalf + 56 * s, 5 * s, bodyHalf + 64 * s, -8 * s, bodyHalf + 76 * s, -4 * s);
-
-                        ctx.stroke();
-
-
-
-                        // Верхний летящий усик к центру короны
-
-                        ctx.lineWidth = Math.max(1.0, 1.45 * s);
-
-                        ctx.beginPath();
-
-                        ctx.moveTo(bodyHalf - 34 * s, -14 * s);
-
-                        ctx.bezierCurveTo(bodyHalf - 6 * s, -34 * s, bodyHalf + 30 * s, -34 * s, bodyHalf + 52 * s, -18 * s);
-
-                        ctx.stroke();
-
-
-
-                        // Нижний завиток под ласточкиным хвостом
-
-                        ctx.lineWidth = Math.max(0.9, 1.25 * s);
-
-                        ctx.beginPath();
-
-                        ctx.moveTo(bodyHalf + 28 * s, 32 * s);
-
-                        ctx.bezierCurveTo(bodyHalf + 52 * s, 44 * s, bodyHalf + 84 * s, 38 * s, bodyHalf + 92 * s, 20 * s);
-
-                        ctx.stroke();
-
-
-
-                        // Коронные ветви от верхнего апекса
-
-                        ctx.lineWidth = Math.max(1.0, 1.35 * s);
-
-                        ctx.beginPath();
-
-                        ctx.moveTo(10 * s, -30 * s);
-
-                        ctx.bezierCurveTo(36 * s, -42 * s, 68 * s, -34 * s, 96 * s, -20 * s);
-
-                        ctx.stroke();
-
-
-
-                        // Рубиново-бордовые бутоны и золотые ягодки в завитках
-
-                        drawRubyBud(bodyHalf + 76 * s, -18 * s, 4.2 * s);
-
-                        drawRubyBud(bodyHalf + 84 * s, 22 * s, 3.4 * s);
-
-
-
-                        ctx.fillStyle = "#f4dc86";
-
-                        ctx.beginPath();
-
-                        ctx.arc(bodyHalf + 52 * s, -18 * s, 2.0 * s, 0, Math.PI * 2);
-
-                        ctx.arc(bodyHalf + 92 * s, 20 * s, 1.8 * s, 0, Math.PI * 2);
-
-                        ctx.arc(96 * s, -20 * s, 1.9 * s, 0, Math.PI * 2);
-
-                        ctx.fill();
-
-
-
-                        ctx.restore();
-
-                    }
-
-
-
-                    // 1.2. Мягкая объёмная тень под основной лентой
-
-                    ctx.save();
-
-                    ctx.beginPath();
-
-                    ctx.moveTo(cx - bodyHalf, topY + arch + 4 * s);
-
-                    ctx.quadraticCurveTo(cx, topY - arch + 4 * s, cx + bodyHalf, topY + arch + 4 * s);
-
-                    ctx.lineTo(cx + bodyHalf, topY + ribH + arch + 5 * s);
-
-                    ctx.quadraticCurveTo(cx, topY + ribH - arch + 5 * s, cx - bodyHalf, topY + ribH + arch + 5 * s);
-
-                    ctx.closePath();
-
-                    ctx.fillStyle = "rgba(13, 12, 18, 0.52)";
-
-                    ctx.fill();
-
-                    ctx.restore();
-
-
-
-                    // 1.3. Основная изогнутая бархатная бордовая лента
-
-                    const velvetGrad = ctx.createLinearGradient(cx - bodyHalf, topY, cx + bodyHalf, topY);
-
-                    velvetGrad.addColorStop(0.00, "#3b0f18");
-
-                    velvetGrad.addColorStop(0.22, "#5c1a28");
-
-                    velvetGrad.addColorStop(0.50, "#752234");
-
-                    velvetGrad.addColorStop(0.78, "#5c1a28");
-
-                    velvetGrad.addColorStop(1.00, "#3b0f18");
-
-
-
-                    ctx.beginPath();
-
-                    ctx.moveTo(cx - bodyHalf, topY + arch);
-
-                    ctx.quadraticCurveTo(cx, topY - arch, cx + bodyHalf, topY + arch);
-
-                    ctx.lineTo(cx + bodyHalf, topY + ribH + arch);
-
-                    ctx.quadraticCurveTo(cx, topY + ribH - arch, cx - bodyHalf, topY + ribH + arch);
-
-                    ctx.closePath();
-
-                    ctx.fillStyle = velvetGrad;
-
-                    ctx.fill();
-
-
-
-                    // Лёгкий верхний бархатный блик внутри ленты
-
-                    const sheen = ctx.createLinearGradient(cx, topY - arch, cx, topY + ribH + arch);
-
-                    sheen.addColorStop(0.00, "rgba(244, 220, 134, 0.14)");
-
-                    sheen.addColorStop(0.45, "rgba(244, 220, 134, 0.00)");
-
-                    sheen.addColorStop(1.00, "rgba(13, 12, 18, 0.34)");
-
-                    ctx.fillStyle = sheen;
-
-                    ctx.fill();
-
-
-
-                    // Внешняя гравированная золотая кайма
-
-                    ctx.lineWidth = Math.max(1.6, 2.2 * s);
-
-                    ctx.strokeStyle = goldGrad;
-
-                    ctx.stroke();
-
-
-
-                    // Внутренние тонкие золотые прожилки
-
-                    ctx.beginPath();
-
-                    ctx.moveTo(cx - bodyHalf + 7 * s, topY + arch + 4.5 * s);
-
-                    ctx.quadraticCurveTo(cx, topY - arch + 4.5 * s, cx + bodyHalf - 7 * s, topY + arch + 4.5 * s);
-
-                    ctx.moveTo(cx - bodyHalf + 7 * s, topY + ribH + arch - 4.5 * s);
-
-                    ctx.quadraticCurveTo(cx, topY + ribH - arch - 4.5 * s, cx + bodyHalf - 7 * s, topY + ribH + arch - 4.5 * s);
-
-                    ctx.lineWidth = Math.max(0.75, 0.95 * s);
-
-                    ctx.strokeStyle = "rgba(246, 223, 143, 0.65)";
-
-                    ctx.stroke();
-
-
-
-                    // 1.4. Центральный золотой гребень-финиал над вершиной ленты
-
-                    const crestY = topY - arch * 0.55;
-
-                    ctx.save();
-
-                    ctx.translate(cx, crestY);
-
-                    ctx.strokeStyle = goldGrad;
-
-                    ctx.fillStyle = goldGrad;
-
-                    ctx.lineWidth = Math.max(1.0, 1.35 * s);
-
-
-
-                    // Центральный остроконечный лепесток-корона
-
-                    ctx.beginPath();
-
-                    ctx.moveTo(0, -16 * s);
-
-                    ctx.quadraticCurveTo(5 * s, -7 * s, 0, 2 * s);
-
-                    ctx.quadraticCurveTo(-5 * s, -7 * s, 0, -16 * s);
-
-                    ctx.fill();
-
-
-
-                    // Боковые лепестки финиала
-
-                    for (let side = -1; side <= 1; side += 2) {
-
-                        ctx.beginPath();
-
-                        ctx.moveTo(side * 2 * s, -2 * s);
-
-                        ctx.quadraticCurveTo(side * 12 * s, -12 * s, side * 16 * s, -4 * s);
-
-                        ctx.quadraticCurveTo(side * 10 * s, 2 * s, side * 2 * s, 2 * s);
-
-                        ctx.stroke();
-
-                    }
-
-
-
-                    // Рубиновый ромб в сердцевине короны
-
-                    ctx.rotate(Math.PI / 4);
-
-                    ctx.fillStyle = "#7d1c2e";
-
-                    ctx.strokeStyle = "#f6df8f";
-
-                    ctx.lineWidth = Math.max(0.9, 1.1 * s);
-
-                    ctx.fillRect(-3.6 * s, -3.6 * s, 7.2 * s, 7.2 * s);
-
-                    ctx.strokeRect(-3.6 * s, -3.6 * s, 7.2 * s, 7.2 * s);
-
-                    ctx.restore();
-
+                Connections {
+                    target: hdr
+                    function onPxChanged(): void { ribbonCanvas.requestPaint(); }
                 }
 
+                onPaint: {
+                    if (width <= 0 || height <= 0) return;
+                    const ctx = getContext("2d");
+                    ctx.imageSmoothingEnabled = false;
+                    ctx.clearRect(0, 0, width, height);
+
+                    const p = hdr.px;
+                    const cols = Math.floor(width / p);
+                    const cx = Math.floor(cols / 2);
+                    const bodyCols = Math.max(60, Math.floor(ribbonBox.bodyW / p));
+                    const halfBody = Math.floor(bodyCols / 2);
+                    const bx0 = cx - halfBody;
+                    const bx1 = bx0 + bodyCols;
+                    const by0 = 10;
+                    const bh = 22;
+
+                    function rect(gx, gy, gw, gh, col) {
+                        if (gw <= 0 || gh <= 0) return;
+                        ctx.fillStyle = col;
+                        ctx.fillRect(gx * p, gy * p, gw * p, gh * p);
+                    }
+
+                    // 1.1. Симметричные пиксельные «ласточкины хвосты» и золотые крылья
+                    for (let side = -1; side <= 1; side += 2) {
+                        const isLeft = side < 0;
+                        function wingRect(offX, gy, gw, gh, col) {
+                            const gx = isLeft ? (bx0 - offX - gw) : (bx1 + offX);
+                            rect(gx, gy, gw, gh, col);
+                        }
+
+                        // Жёсткая тень хвоста
+                        wingRect(0, by0 + 6, 20, 14, "#08070d");
+                        wingRect(16, by0 + 8, 6, 12, "#08070d");
+
+                        // Складка ленты (тёмная бронза)
+                        wingRect(-2, by0 + 18, 5, 5, "#2a1a12");
+                        wingRect(0, by0 + 17, 4, 4, "#4c3910");
+
+                        // Тело золотого ласточкиного хвоста (ступенчатый вырез)
+                        wingRect(0, by0 + 4, 18, 13, "#8f7222");
+                        wingRect(0, by0 + 5, 16, 11, "#d4af37");
+                        wingRect(0, by0 + 6, 14, 3,  "#f6df8f");
+                        wingRect(0, by0 + 13, 15, 3, "#b78f2c");
+
+                        // Вырез «ласточкин хвост» с края
+                        wingRect(14, by0 + 4, 7, 4,  "#d4af37");
+                        wingRect(15, by0 + 5, 5, 2,  "#f6df8f");
+                        wingRect(14, by0 + 13, 7, 4, "#b78f2c");
+                        wingRect(15, by0 + 14, 5, 2, "#d4af37");
+
+                        // Тёмная обводка хвоста
+                        wingRect(0, by0 + 3, 21, 1,  "#0d0c12");
+                        wingRect(0, by0 + 17, 21, 1, "#0d0c12");
+
+                        // Декоративные пиксель-искры по краям крыла
+                        wingRect(23, by0 + 9, 2, 2,  "#f4dc86");
+                        wingRect(24, by0 + 10, 1, 1, "#f5ebd6");
+                        wingRect(12, by0 + 1, 3, 1,  "#d4af37");
+                        wingRect(15, by0 + 0, 2, 1,  "#f6df8f");
+                    }
+
+                    // 1.2. Жёсткая пиксельная тень под основным корпусом ленты
+                    rect(bx0 + 2, by0 + 2, bodyCols, bh, "#08070d");
+
+                    // 1.3. Внешняя тёмная обводка со срезанными на 1px пиксельными углами
+                    rect(bx0 + 1, by0 - 1, bodyCols - 2, bh + 2, "#0d0c12");
+                    rect(bx0 - 1, by0 + 1, bodyCols + 2, bh - 2, "#0d0c12");
+
+                    // Золотой корпус рамки
+                    rect(bx0 + 1, by0, bodyCols - 2, bh, "#d4af37");
+                    rect(bx0, by0 + 1, bodyCols, bh - 2, "#d4af37");
+
+                    // Верхняя и нижняя пиксельная фаска золота
+                    rect(bx0 + 2, by0, bodyCols - 4, 1, "#f6df8f");
+                    rect(bx0 + 2, by0 + bh - 1, bodyCols - 4, 1, "#8f7222");
+
+                    // Внутренний тёмный контур
+                    rect(bx0 + 2, by0 + 2, bodyCols - 4, bh - 4, "#240a11");
+
+                    // Бархатный бордовый центр с 16-bit полосовым градиентом
+                    rect(bx0 + 3, by0 + 3, bodyCols - 6, bh - 6, "#5c1a28");
+                    rect(bx0 + 3, by0 + 3, bodyCols - 6, 3,      "#6f2031");
+                    rect(bx0 + 3, by0 + bh - 6, bodyCols - 6, 3, "#3b0f18");
+
+                    // Боковые золотые штифты внутри ленты
+                    rect(bx0 + 5, by0 + 9, 2, 4, "#d4af37");
+                    rect(bx0 + 5, by0 + 9, 1, 2, "#f6df8f");
+                    rect(bx1 - 7, by0 + 9, 2, 4, "#d4af37");
+                    rect(bx1 - 7, by0 + 9, 1, 2, "#f6df8f");
+
+                    // 1.4. Пиксельная золотая корона-гребень с рубином над центром
+                    const crown = [
+                        "......#......",
+                        ".....###.....",
+                        ".#..#RRR#..#.",
+                        "###.##R##.###",
+                        ".###########.",
+                        "..##OOOOO##..",
+                        "...#######..."
+                    ];
+                    const cw = crown[0].length;
+                    const cStartX = cx - Math.floor(cw / 2);
+                    const cStartY = by0 - 6;
+                    for (let r = 0; r < crown.length; r++) {
+                        for (let c = 0; c < cw; c++) {
+                            const ch = crown[r][c];
+                            if (ch === ".") continue;
+                            let col = "#d4af37";
+                            if (ch === "R") col = "#ff4d6d";
+                            else if (ch === "O") col = "#f6df8f";
+                            else if (r <= 1) col = "#f6df8f";
+                            rect(cStartX + c, cStartY + r, 1, 1, col);
+                        }
+                    }
+
+                    // Тёмные рубиновые точки по углам короны
+                    rect(cx, cStartY + 3, 1, 1, "#7d1c2e");
+                }
             }
 
-
-
-            // Тиснёная тень под заголовком
-
+            // Пиксельная тень под заголовком
             Text {
-
                 anchors.centerIn: titleText
-
-                anchors.verticalCenterOffset: Math.max(1, Math.round(1.5 * hdr.s))
-
+                anchors.horizontalCenterOffset: hdr.px
+                anchors.verticalCenterOffset: hdr.px
                 width: titleText.width
-
                 horizontalAlignment: Text.AlignHCenter
-
                 text: hdr.activeTitle
-
                 textFormat: Text.PlainText
-
-                renderType: Text.QtRendering
-
-                font.family: hdr.serifFont
-
-                font.pixelSize: Math.max(16, Math.round(25 * hdr.s))
-
+                renderType: Text.NativeRendering
+                font.family: hdr.pixelFont
+                font.pixelSize: Math.max(14, Math.round(21 * hdr.s))
                 font.weight: Font.Bold
-
-                font.letterSpacing: 2.8 * hdr.s
-
-                color: "#220a10"
-
+                font.letterSpacing: 2.0 * hdr.s
+                color: "#1a070c"
                 elide: Text.ElideRight
-
             }
 
+            // Главный заголовок цвета слоновой кости
+            Text {
+                id: titleText
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.top: parent.top
+                anchors.topMargin: hdr.px * 10 + Math.round((hdr.px * 22 - implicitHeight) * 0.5)
+                width: Math.min(ribbonBox.maxTitleW, Math.max(190 * hdr.s, implicitWidth))
+                horizontalAlignment: Text.AlignHCenter
+                text: hdr.activeTitle
+                textFormat: Text.PlainText
+                renderType: Text.NativeRendering
+                font.family: hdr.pixelFont
+                font.pixelSize: Math.max(14, Math.round(21 * hdr.s))
+                font.weight: Font.Bold
+                font.letterSpacing: 2.0 * hdr.s
+                color: hdr.cIvory
+                elide: Text.ElideRight
+            }
+        }
 
-
-            // Главный заголовок цвета слоновой кости (#f5ebd6)
+        // =====================================================================
+        // 2. ПИКСЕЛЬНАЯ СТРОКА МЕТАДАННЫХ (1920x1080 | FHD | STATIC | 16:9)
+        // =====================================================================
+        Rectangle {
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: metaTxt.implicitWidth + hdr.px * 10
+            height: metaTxt.implicitHeight + hdr.px * 4
+            color: Qt.alpha(hdr.cBgDeep, 0.72)
+            border.width: hdr.px
+            border.color: hdr.wall.confirmDelete ? "#f43f5e" : Qt.alpha(hdr.cGoldDim, 0.75)
 
             Text {
-
-                id: titleText
-
-                anchors.centerIn: parent
-
-                anchors.verticalCenterOffset: Math.round(2 * hdr.s)
-
-                width: Math.min(ribbonBox.maxTitleW, Math.max(190 * hdr.s, implicitWidth))
-
-                horizontalAlignment: Text.AlignHCenter
-
-                text: hdr.activeTitle
-
+                anchors.centerIn: metaTxt
+                anchors.horizontalCenterOffset: hdr.px * 0.5
+                anchors.verticalCenterOffset: hdr.px * 0.5
+                text: hdr.metaLine
                 textFormat: Text.PlainText
-
-                renderType: Text.QtRendering
-
-                font.family: hdr.serifFont
-
-                font.pixelSize: Math.max(16, Math.round(25 * hdr.s))
-
-                font.weight: Font.Bold
-
-                font.letterSpacing: 2.8 * hdr.s
-
-                color: hdr.cIvory
-
-                elide: Text.ElideRight
-
+                renderType: Text.NativeRendering
+                font.family: hdr.pixelFont
+                font.pixelSize: Math.max(9, Math.round(10 * hdr.s))
+                font.bold: true
+                font.letterSpacing: 1.4 * hdr.s
+                color: hdr.cBgDeep
             }
 
+            Text {
+                id: metaTxt
+                anchors.centerIn: parent
+                text: hdr.metaLine
+                textFormat: Text.PlainText
+                renderType: Text.NativeRendering
+                font.family: hdr.pixelFont
+                font.pixelSize: Math.max(9, Math.round(10 * hdr.s))
+                font.bold: true
+                font.letterSpacing: 1.4 * hdr.s
+                color: hdr.wall.confirmDelete ? "#fda4af" : hdr.cIvory
+            }
         }
 
-
-
         // =====================================================================
-
-        // 2. ПОДЗАГОЛОВОК МЕТАДАННЫХ (2560×1440 · GOLDEN HOUR · 16:9)
-
+        // 3. ПИКСЕЛЬНАЯ ПАНЕЛЬ ФИЛЬТРОВ (ALL | STATIC | LIVE)
         // =====================================================================
-
-        Text {
-
-            anchors.horizontalCenter: parent.horizontalCenter
-
-            text: hdr.metaLine
-
-            textFormat: Text.PlainText
-
-            renderType: Text.QtRendering
-
-            font.family: hdr.serifFont
-
-            font.pixelSize: Math.max(9, Math.round(11 * hdr.s))
-
-            font.weight: Font.DemiBold
-
-            font.letterSpacing: 2.0 * hdr.s
-
-            color: hdr.wall.confirmDelete ? "#F43F5E" : Qt.alpha(hdr.cIvory, 0.90)
-
-        }
-
-
-
-        // =====================================================================
-
-        // 3. ИЗОГНУТАЯ ДУГА КАТЕГОРИЙ (ALL · CASTLES · MAGES · FORESTS · NIGHT)
-
-        // =====================================================================
-
         Item {
-
-            id: arcContainer
-
+            id: filterBarWrap
             anchors.horizontalCenter: parent.horizontalCenter
+            width: filterRow.implicitWidth + hdr.px * 26
+            height: hdr.px * 20
 
-            width: Math.max(Math.round(540 * hdr.s), catRow.implicitWidth + Math.round(128 * hdr.s))
-
-            height: Math.round(52 * hdr.s)
-
-
-
+            // Пиксельные направляющие рельсы и торцевые украшения
             Canvas {
-
-                id: arcCanvas
-
+                id: filterRailCanvas
                 anchors.fill: parent
-
                 renderStrategy: Canvas.Cooperative
-
                 Component.onCompleted: requestPaint()
-
                 onWidthChanged: requestPaint()
-
                 onHeightChanged: requestPaint()
 
-
-
-                onPaint: {
-
-                    if (width <= 0 || height <= 0) return;
-
-                    const ctx = getContext("2d");
-
-                    ctx.clearRect(0, 0, width, height);
-
-
-
-                    const s = hdr.s;
-
-                    const cx = width * 0.5;
-
-                    const lineGrad = ctx.createLinearGradient(0, 0, width, 0);
-
-                    lineGrad.addColorStop(0.00, "rgba(143, 114, 34, 0.0)");
-
-                    lineGrad.addColorStop(0.10, "rgba(212, 175, 55, 0.78)");
-
-                    lineGrad.addColorStop(0.50, "rgba(246, 223, 143, 0.92)");
-
-                    lineGrad.addColorStop(0.90, "rgba(212, 175, 55, 0.78)");
-
-                    lineGrad.addColorStop(1.00, "rgba(143, 114, 34, 0.0)");
-
-
-
-                    // Верхняя тонкая дуга
-
-                    ctx.strokeStyle = lineGrad;
-
-                    ctx.lineWidth = Math.max(0.9, 1.15 * s);
-
-                    ctx.beginPath();
-
-                    ctx.moveTo(18 * s, 16 * s);
-
-                    ctx.quadraticCurveTo(cx, -2 * s, width - 18 * s, 16 * s);
-
-                    ctx.stroke();
-
-
-
-                    // Нижняя тонкая дуга
-
-                    ctx.beginPath();
-
-                    ctx.moveTo(24 * s, 40 * s);
-
-                    ctx.quadraticCurveTo(cx, 22 * s, width - 24 * s, 40 * s);
-
-                    ctx.stroke();
-
-
-
-                    // Миниатюрный стилизованный золотой лист у левого края рядом с "ALL"
-
-                    ctx.save();
-
-                    ctx.translate(42 * s, 27 * s);
-
-                    ctx.rotate(-0.22);
-
-                    const leafG = ctx.createLinearGradient(-8 * s, 0, 8 * s, 0);
-
-                    leafG.addColorStop(0.0, "#b78f2c");
-
-                    leafG.addColorStop(0.5, "#f6df8f");
-
-                    leafG.addColorStop(1.0, "#d4af37");
-
-                    ctx.fillStyle = leafG;
-
-                    ctx.beginPath();
-
-                    ctx.moveTo(-7 * s, 1 * s);
-
-                    ctx.quadraticCurveTo(0, -5 * s, 8 * s, -1 * s);
-
-                    ctx.quadraticCurveTo(1 * s, 5 * s, -7 * s, 1 * s);
-
-                    ctx.fill();
-
-                    ctx.strokeStyle = "#4c3910";
-
-                    ctx.lineWidth = 0.7 * s;
-
-                    ctx.beginPath();
-
-                    ctx.moveTo(-6 * s, 1 * s);
-
-                    ctx.lineTo(6 * s, -0.5 * s);
-
-                    ctx.stroke();
-
-                    ctx.restore();
-
-
-
-                    // Симметричный филигранный узел-подвеска под нижней дугой по центру
-
-                    ctx.save();
-
-                    ctx.translate(cx, 35 * s);
-
-                    ctx.strokeStyle = "#d4af37";
-
-                    ctx.lineWidth = Math.max(0.9, 1.1 * s);
-
-                    ctx.lineCap = "round";
-
-                    for (let side = -1; side <= 1; side += 2) {
-
-                        ctx.beginPath();
-
-                        ctx.moveTo(0, 0);
-
-                        ctx.bezierCurveTo(side * 10 * s, -2 * s, side * 18 * s, 8 * s, side * 10 * s, 11 * s);
-
-                        ctx.bezierCurveTo(side * 5 * s, 13 * s, side * 2 * s, 7 * s, side * 6 * s, 6 * s);
-
-                        ctx.stroke();
-
-                    }
-
-                    ctx.fillStyle = "#f4dc86";
-
-                    ctx.beginPath();
-
-                    ctx.arc(0, 5 * s, 2.0 * s, 0, Math.PI * 2);
-
-                    ctx.fill();
-
-                    ctx.restore();
-
+                Connections {
+                    target: hdr
+                    function onPxChanged(): void { filterRailCanvas.requestPaint(); }
                 }
 
+                onPaint: {
+                    if (width <= 0 || height <= 0) return;
+                    const ctx = getContext("2d");
+                    ctx.imageSmoothingEnabled = false;
+                    ctx.clearRect(0, 0, width, height);
+
+                    const p = hdr.px;
+                    const cols = Math.floor(width / p);
+                    const rows = Math.floor(height / p);
+                    const midY = Math.floor(rows / 2);
+
+                    function rect(gx, gy, gw, gh, col) {
+                        if (gw <= 0 || gh <= 0) return;
+                        ctx.fillStyle = col;
+                        ctx.fillRect(gx * p, gy * p, gw * p, gh * p);
+                    }
+
+                    // Тонкие золотые рельсы сверху и снизу
+                    rect(8, 1, cols - 16, 1, "rgba(212, 175, 55, 0.72)");
+                    rect(12, 0, cols - 24, 1, "rgba(246, 223, 143, 0.35)");
+                    rect(8, rows - 3, cols - 16, 1, "rgba(212, 175, 55, 0.72)");
+                    rect(12, rows - 2, cols - 24, 1, "rgba(143, 114, 34, 0.45)");
+
+                    // Левый и правый пиксельные орнаменты-наконечники
+                    rect(2, midY, 5, 1, "#d4af37");
+                    rect(4, midY - 1, 2, 3, "#f6df8f");
+                    rect(1, midY, 1, 1, "#f5ebd6");
+
+                    rect(cols - 7, midY, 5, 1, "#d4af37");
+                    rect(cols - 6, midY - 1, 2, 3, "#f6df8f");
+                    rect(cols - 2, midY, 1, 1, "#f5ebd6");
+                }
             }
-
-
 
             Row {
-
-                id: catRow
-
-                anchors.horizontalCenter: parent.horizontalCenter
-
-                anchors.top: parent.top
-
-                anchors.topMargin: Math.round(10 * hdr.s)
-
-                spacing: Math.round(14 * hdr.s)
-
-
+                id: filterRow
+                anchors.centerIn: parent
+                spacing: hdr.px * 4
 
                 Repeater {
+                    model: hdr.filterModel
 
-                    model: hdr.categoryModel
-
-
-
-                    delegate: Row {
-
-                        id: catEntry
-
+                    delegate: Item {
+                        id: tabItem
                         required property var modelData
-
                         required property int index
 
-                        readonly property bool isActive: hdr.activeCatId === modelData.id
+                        readonly property bool isActive: hdr.activeFilterId === modelData.id
+                        readonly property color accentCol: modelData.accent
 
+                        width: tabInnerRow.implicitWidth + hdr.px * 10
+                        height: hdr.px * 13
 
+                        // Жёсткая пиксельная тень кнопки
+                        Rectangle {
+                            x: hdr.px
+                            y: hdr.px
+                            width: parent.width
+                            height: parent.height
+                            color: hdr.cBgDeep
+                        }
 
-                        spacing: Math.round(14 * hdr.s)
+                        // Корпус пиксельной вкладки
+                        Rectangle {
+                            anchors.fill: parent
+                            color: tabItem.isActive
+                                   ? hdr.cBurgundy
+                                   : (tabMa.containsMouse ? hdr.cSlate : Qt.alpha(hdr.cPanel, 0.94))
+                            border.width: hdr.px
+                            border.color: tabItem.isActive
+                                          ? hdr.cGoldBright
+                                          : (tabMa.containsMouse ? hdr.cGold : hdr.cGoldDim)
 
-
-
-                        Item {
-
-                            width: catLabel.implicitWidth + Math.round(10 * hdr.s)
-
-                            height: Math.round(24 * hdr.s)
-
-                            y: Math.round(catEntry.modelData.yOff * hdr.s)
-
-                            rotation: catEntry.modelData.rot
-
-
-
-                            Text {
-
-                                id: catLabel
-
-                                anchors.centerIn: parent
-
-                                text: catEntry.modelData.label
-
-                                textFormat: Text.PlainText
-
-                                renderType: Text.QtRendering
-
-                                font.family: hdr.serifFont
-
-                                font.pixelSize: Math.max(9, Math.round(11 * hdr.s))
-
-                                font.weight: catEntry.isActive ? Font.Bold : Font.DemiBold
-
-                                font.letterSpacing: 2.0 * hdr.s
-
-                                color: catEntry.isActive
-
-                                       ? hdr.cIvory
-
-                                       : (catMa.containsMouse ? hdr.cGoldBright : Qt.alpha(hdr.cGoldBright, 0.80))
-
-                            }
-
-
-
-                            // Бордовый ромб-самоцвет в золотой оправе строго под активной категорией
-
+                            // Верхняя светлая фаска для активной вкладки
                             Rectangle {
-
-                                visible: catEntry.isActive
-
-                                width: Math.max(5, Math.round(6 * hdr.s))
-
-                                height: width
-
-                                rotation: 45
-
-                                color: hdr.cWaxCrimson
-
-                                border.width: 1
-
-                                border.color: hdr.cGoldBright
-
-                                anchors.horizontalCenter: parent.horizontalCenter
-
-                                anchors.bottom: parent.bottom
-
-                                anchors.bottomMargin: Math.round(-6 * hdr.s)
-
+                                visible: tabItem.isActive
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.top: parent.top
+                                anchors.leftMargin: hdr.px
+                                anchors.rightMargin: hdr.px
+                                anchors.topMargin: hdr.px
+                                height: hdr.px
+                                color: hdr.cBurgundyLit
                             }
 
+                            Row {
+                                id: tabInnerRow
+                                anchors.centerIn: parent
+                                spacing: hdr.px * 3
 
+                                // Квадратный пиксельный индикатор типа
+                                Rectangle {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: hdr.px * 3
+                                    height: hdr.px * 3
+                                    color: tabItem.isActive ? tabItem.accentCol : Qt.alpha(tabItem.accentCol, 0.65)
+                                    border.width: Math.max(1, Math.floor(hdr.px * 0.5))
+                                    border.color: hdr.cObsidian
+                                }
 
-                            MouseArea {
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: tabItem.modelData.label
+                                    textFormat: Text.PlainText
+                                    renderType: Text.NativeRendering
+                                    font.family: hdr.pixelFont
+                                    font.pixelSize: Math.max(9, Math.round(10.5 * hdr.s))
+                                    font.bold: true
+                                    font.letterSpacing: 1.4 * hdr.s
+                                    color: tabItem.isActive
+                                           ? hdr.cIvory
+                                           : (tabMa.containsMouse ? hdr.cGoldBright : hdr.cGold)
+                                }
 
-                                id: catMa
+                                // Пиксельный бейдж-счётчик количества обоев
+                                Rectangle {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: cntTxt.implicitWidth + hdr.px * 4
+                                    height: cntTxt.implicitHeight + hdr.px * 2
+                                    color: tabItem.isActive ? hdr.cBurgundyDeep : hdr.cObsidian
+                                    border.width: Math.max(1, Math.floor(hdr.px * 0.5))
+                                    border.color: tabItem.isActive ? hdr.cGold : hdr.cGoldDim
 
-                                anchors.fill: parent
-
-                                hoverEnabled: true
-
-                                cursorShape: Qt.PointingHandCursor
-
-                                onClicked: hdr.selectCategory(catEntry.modelData.id)
-
+                                    Text {
+                                        id: cntTxt
+                                        anchors.centerIn: parent
+                                        text: String(tabItem.modelData.count)
+                                        textFormat: Text.PlainText
+                                        renderType: Text.NativeRendering
+                                        font.family: hdr.pixelFont
+                                        font.pixelSize: Math.max(8, Math.round(9 * hdr.s))
+                                        font.bold: true
+                                        color: tabItem.isActive ? hdr.cGoldSpec : hdr.cIvory
+                                    }
+                                }
                             }
-
                         }
 
-
-
-                        Text {
-
-                            visible: catEntry.index < hdr.categoryModel.length - 1
-
-                            y: Math.round(((catEntry.modelData.yOff + (catEntry.index === 0 || catEntry.index === 3 ? 2 : 0)) * 0.5) * hdr.s)
-
-                            anchors.verticalCenter: parent.verticalCenter
-
-                            text: "\u00b7"
-
-                            textFormat: Text.PlainText
-
-                            renderType: Text.QtRendering
-
-                            font.family: hdr.serifFont
-
-                            font.pixelSize: Math.max(10, Math.round(13 * hdr.s))
-
-                            color: Qt.alpha(hdr.cGold, 0.72)
-
+                        // Пиксельный указатель-самоцвет строго под активным фильтром
+                        Rectangle {
+                            visible: tabItem.isActive
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            anchors.top: parent.bottom
+                            anchors.topMargin: hdr.px
+                            width: hdr.px * 3
+                            height: hdr.px * 3
+                            color: hdr.cWaxCrimson
+                            border.width: Math.max(1, Math.floor(hdr.px * 0.5))
+                            border.color: hdr.cGoldBright
                         }
 
+                        MouseArea {
+                            id: tabMa
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: hdr.selectMediaFilter(tabItem.modelData.id)
+                        }
                     }
-
                 }
-
             }
-
         }
 
-
-
         // =====================================================================
-
-        // 4. СКРЫВАЕМАЯ СТРОКА ПОИСКА (открывается по "/")
-
+        // 4. СКРЫВАЕМАЯ 16-BIT СТРОКА ПОИСКА (открывается по "/")
         // =====================================================================
-
-        Rectangle {
-
+        Item {
             anchors.horizontalCenter: parent.horizontalCenter
-
             visible: hdr.wall.searchOpen || hdr.wall.searchQuery !== ""
-
-            width: Math.round(310 * hdr.s)
-
+            width: Math.round(320 * hdr.s)
             height: Math.round(30 * hdr.s)
 
-            radius: Math.round(15 * hdr.s)
-
-            color: Qt.alpha(hdr.cObsidian, 0.90)
-
-            border.width: 1
-
-            border.color: searchInput.activeFocus ? hdr.cGoldBright : Qt.alpha(hdr.cGold, 0.65)
-
-
-
-            RowLayout {
-
-                anchors.fill: parent
-
-                anchors.leftMargin: Math.round(14 * hdr.s)
-
-                anchors.rightMargin: Math.round(12 * hdr.s)
-
-                spacing: 8
-
-
-
-                Text {
-
-                    text: "\u2726"
-
-                    textFormat: Text.PlainText
-
-                    renderType: Text.QtRendering
-
-                    font.pixelSize: Math.max(9, Math.round(11 * hdr.s))
-
-                    color: hdr.cGold
-
-                }
-
-
-
-                TextInput {
-
-                    id: searchInput
-
-                    Layout.fillWidth: true
-
-                    font.family: hdr.serifFont
-
-                    font.pixelSize: Math.max(10, Math.round(12 * hdr.s))
-
-                    color: hdr.cIvory
-
-                    clip: true
-
-                    selectByMouse: true
-
-                    Component.onCompleted: text = hdr.wall.searchQuery
-
-                    onTextEdited: hdr.wall.searchQuery = text
-
-                    Keys.onEscapePressed: hdr.wall.closeSearchOrPicker()
-
-                    Keys.onReturnPressed: {
-
-                        hdr.wall.keyScope.forceActiveFocus();
-
-                        hdr.wall.applyWallpaper(hdr.wall.activeItem, "0.50,0.50");
-
-                    }
-
-                    Connections {
-
-                        target: hdr.wall
-
-                        function onSearchQueryChanged(): void {
-
-                            if (searchInput.text !== hdr.wall.searchQuery) {
-
-                                searchInput.text = hdr.wall.searchQuery;
-
-                            }
-
-                        }
-
-                    }
-
-
-
-                    Text {
-
-                        anchors.fill: parent
-
-                        verticalAlignment: Text.AlignVCenter
-
-                        visible: searchInput.text === ""
-
-                        text: "Search archive..."
-
-                        textFormat: Text.PlainText
-
-                        renderType: Text.QtRendering
-
-                        font.family: hdr.serifFont
-
-                        font.italic: true
-
-                        font.pixelSize: Math.max(9, Math.round(11 * hdr.s))
-
-                        color: Qt.alpha(hdr.cIvory, 0.42)
-
-                    }
-
-                }
-
-
-
-                Text {
-
-                    visible: hdr.wall.searchQuery !== ""
-
-                    text: "\u2715"
-
-                    textFormat: Text.PlainText
-
-                    renderType: Text.QtRendering
-
-                    font.pixelSize: Math.max(9, Math.round(10 * hdr.s))
-
-                    color: hdr.cGold
-
-                    MouseArea {
-
-                        anchors.fill: parent
-
-                        anchors.margins: -4
-
-                        cursorShape: Qt.PointingHandCursor
-
-                        onClicked: {
-
-                            hdr.wall.searchQuery = "";
-
-                            searchInput.forceActiveFocus();
-
-                        }
-
-                    }
-
-                }
-
+            // Пиксельная тень поля поиска
+            Rectangle {
+                x: hdr.px
+                y: hdr.px
+                width: parent.width
+                height: parent.height
+                color: hdr.cBgDeep
             }
 
+            Rectangle {
+                anchors.fill: parent
+                color: Qt.alpha(hdr.cPanel, 0.96)
+                border.width: hdr.px
+                border.color: searchInput.activeFocus ? hdr.cGoldBright : hdr.cGold
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: hdr.px * 5
+                    anchors.rightMargin: hdr.px * 4
+                    spacing: hdr.px * 3
+
+                    Text {
+                        text: ">"
+                        textFormat: Text.PlainText
+                        renderType: Text.NativeRendering
+                        font.family: hdr.pixelFont
+                        font.pixelSize: Math.max(10, Math.round(12 * hdr.s))
+                        font.bold: true
+                        color: hdr.cGoldBright
+                    }
+
+                    TextInput {
+                        id: searchInput
+                        Layout.fillWidth: true
+                        font.family: hdr.pixelFont
+                        font.pixelSize: Math.max(10, Math.round(11 * hdr.s))
+                        color: hdr.cIvory
+                        clip: true
+                        selectByMouse: true
+                        Component.onCompleted: text = hdr.wall.searchQuery
+                        onTextEdited: hdr.wall.searchQuery = text
+                        Keys.onEscapePressed: hdr.wall.closeSearchOrPicker()
+                        Keys.onReturnPressed: {
+                            hdr.wall.keyScope.forceActiveFocus();
+                            hdr.wall.applyWallpaper(hdr.wall.activeItem, "0.50,0.50");
+                        }
+                        Connections {
+                            target: hdr.wall
+                            function onSearchQueryChanged(): void {
+                                if (searchInput.text !== hdr.wall.searchQuery) {
+                                    searchInput.text = hdr.wall.searchQuery;
+                                }
+                            }
+                        }
+
+                        Text {
+                            anchors.fill: parent
+                            verticalAlignment: Text.AlignVCenter
+                            visible: searchInput.text === ""
+                            text: "SEARCH ARCHIVE..."
+                            textFormat: Text.PlainText
+                            renderType: Text.NativeRendering
+                            font.family: hdr.pixelFont
+                            font.pixelSize: Math.max(9, Math.round(10 * hdr.s))
+                            color: Qt.alpha(hdr.cIvory, 0.42)
+                        }
+                    }
+
+                    Rectangle {
+                        visible: hdr.wall.searchQuery !== ""
+                        width: hdr.px * 8
+                        height: hdr.px * 8
+                        color: clrMa.containsMouse ? hdr.cBurgundy : hdr.cObsidian
+                        border.width: Math.max(1, Math.floor(hdr.px * 0.5))
+                        border.color: hdr.cGoldDim
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: "X"
+                            textFormat: Text.PlainText
+                            renderType: Text.NativeRendering
+                            font.family: hdr.pixelFont
+                            font.pixelSize: Math.max(8, Math.round(9 * hdr.s))
+                            font.bold: true
+                            color: hdr.cGoldBright
+                        }
+
+                        MouseArea {
+                            id: clrMa
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                hdr.wall.searchQuery = "";
+                                searchInput.forceActiveFocus();
+                            }
+                        }
+                    }
+                }
+            }
         }
-
     }
-
 }
-

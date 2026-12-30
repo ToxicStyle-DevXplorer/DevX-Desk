@@ -9,7 +9,7 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls
 import "../../../../services"
-import "../Settings"
+import "../../../../components/Settings"
 import "StudentGradesMath.js" as GradesMath
 
 ColumnLayout {

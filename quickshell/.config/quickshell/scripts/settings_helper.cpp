@@ -1063,33 +1063,6 @@ bool load_single_style_pack(const fs::path& pack_dir, json& out_pack) {
         pack["extends"] = "";
     }
 
-    // Resolve overrides: auto-discover overrides/<Slot>.qml AND overrides/<Slot>/<Slot>.qml + explicit style.json overrides map
-    json resolved_overrides = json::object();
-    fs::path ov_dir = pack_can / "overrides";
-    if (fs::is_directory(ov_dir, ec)) {
-        for (const auto& ov_e : fs::directory_iterator(ov_dir, fs::directory_options::skip_permission_denied, ec)) {
-            if (ov_e.is_regular_file(ec) && ov_e.path().extension() == ".qml") {
-                std::string slot = ov_e.path().stem().string();
-                if (!is_valid_slot_name(slot)) continue;
-                std::string url = safe_resolve_qml_url(pack_dir, pack_can, "overrides/" + ov_e.path().filename().string());
-                if (!url.empty()) resolved_overrides[slot] = url;
-            } else if (ov_e.is_directory(ec)) {
-                std::string slot = ov_e.path().filename().string();
-                if (!is_valid_slot_name(slot)) continue;
-                std::string url = safe_resolve_qml_url(pack_dir, pack_can, "overrides/" + slot + "/" + slot + ".qml");
-                if (!url.empty()) resolved_overrides[slot] = url;
-            }
-        }
-    }
-    if (j.contains("overrides") && j["overrides"].is_object()) {
-        for (auto it = j["overrides"].begin(); it != j["overrides"].end(); ++it) {
-            if (!is_valid_slot_name(it.key()) || !it.value().is_string()) continue;
-            std::string url = safe_resolve_qml_url(pack_dir, pack_can, it.value().get<std::string>());
-            if (!url.empty()) resolved_overrides[it.key()] = url;
-        }
-    }
-    pack["overrides"] = std::move(resolved_overrides);
-
     // Resolve isolation mode ("strict" | "inherit" | "" for inherited via extends)
     std::string isolation_mode;
     if (j.contains("isolation") && j["isolation"].is_string()) {
@@ -1097,6 +1070,38 @@ bool load_single_style_pack(const fs::path& pack_dir, json& out_pack) {
         if (iso == "strict" || iso == "inherit") isolation_mode = std::move(iso);
     }
     pack["isolation"] = isolation_mode;
+
+    // Resolve overrides: when style.json declares explicit "overrides" or isolation == "strict",
+    // style.json is the sole source of truth. Auto-discovery only runs for inherit/unspecified packs
+    // without an explicit "overrides" object.
+    json resolved_overrides = json::object();
+    const bool has_explicit_overrides = j.contains("overrides") && j["overrides"].is_object();
+    if (!has_explicit_overrides && isolation_mode != "strict") {
+        fs::path ov_dir = pack_can / "overrides";
+        if (fs::is_directory(ov_dir, ec)) {
+            for (const auto& ov_e : fs::directory_iterator(ov_dir, fs::directory_options::skip_permission_denied, ec)) {
+                if (ov_e.is_regular_file(ec) && ov_e.path().extension() == ".qml") {
+                    std::string slot = ov_e.path().stem().string();
+                    if (!is_valid_slot_name(slot)) continue;
+                    std::string url = safe_resolve_qml_url(pack_dir, pack_can, "overrides/" + ov_e.path().filename().string());
+                    if (!url.empty()) resolved_overrides[slot] = url;
+                } else if (ov_e.is_directory(ec)) {
+                    std::string slot = ov_e.path().filename().string();
+                    if (!is_valid_slot_name(slot)) continue;
+                    std::string url = safe_resolve_qml_url(pack_dir, pack_can, "overrides/" + slot + "/" + slot + ".qml");
+                    if (!url.empty()) resolved_overrides[slot] = url;
+                }
+            }
+        }
+    }
+    if (has_explicit_overrides) {
+        for (auto it = j["overrides"].begin(); it != j["overrides"].end(); ++it) {
+            if (!is_valid_slot_name(it.key()) || !it.value().is_string()) continue;
+            std::string url = safe_resolve_qml_url(pack_dir, pack_can, it.value().get<std::string>());
+            if (!url.empty()) resolved_overrides[it.key()] = url;
+        }
+    }
+    pack["overrides"] = std::move(resolved_overrides);
 
     // Resolve enabledSlots[] (whitelist used when isolation == "strict")
     json resolved_enabled = json::array();

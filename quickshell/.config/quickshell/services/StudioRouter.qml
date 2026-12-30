@@ -2,6 +2,7 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import "../theme"
 
 Singleton {
     id: root
@@ -238,8 +239,17 @@ Singleton {
         function open(path: string): void { root.open(path); }
         function openWith(studioId: string, path: string): void { root.openWith(studioId, path); }
         function toggle(studioId: string): void { root.toggleStudio(studioId); }
-        function toggleDock(): void { root.dockOpen = !root.dockOpen; }
-        function cycleSize(): void { root.cycleSizeMode(); }
+        function toggleDock(): void {
+            if (!root.dockOpen && !Theme.isSlotEnabled("StudioDock")) {
+                console.info("[StylePack] Slot disabled in active style: StudioDock");
+                return;
+            }
+            root.dockOpen = !root.dockOpen;
+        }
+        function cycleSize(): void {
+            if (!Theme.isSlotEnabled("StudioShell")) return;
+            root.cycleSizeMode();
+        }
         function close(): void { root.closeStudio(); }
     }
 
@@ -490,10 +500,18 @@ Singleton {
     function open(rawPath) {
         let absPath = normalizePath(rawPath);
         if (!absPath) {
+            if (!dockOpen && !Theme.isSlotEnabled("StudioDock")) {
+                console.info("[StylePack] Slot disabled in active style: StudioDock");
+                return;
+            }
             dockOpen = !dockOpen;
             return;
         }
         let r = routeOptionsForFile(absPath, "", 0);
+        if (r.defaultId !== "CodeEditor" && !Theme.isSlotEnabled("StudioShell")) {
+            console.info("[StylePack] Slot disabled in active style: StudioShell");
+            return;
+        }
         // For .json files, quickly probe whether it's a tabular array of objects
         if (absPath.toLowerCase().endsWith(".json") && !absPath.toLowerCase().endsWith(".logic.json") && !absPath.toLowerCase().endsWith(".math.json") && !absPath.toLowerCase().endsWith(".widget.json")) {
             _pendingOpenCtx = { path: absPath, fromFm: false, rect: null, dir: "" };
@@ -541,6 +559,10 @@ Singleton {
 
     function openWith(studioId, rawPath, forceNew) {
         let absPath = normalizePath(rawPath);
+        if (studioId !== "CodeEditor" && !Theme.isSlotEnabled("StudioShell")) {
+            console.info("[StylePack] Slot disabled in active style: StudioShell");
+            return;
+        }
         dockOpen = false;
         if (studioId === "CodeEditor") {
             if (visible && activeStudioId !== "") {
@@ -575,6 +597,10 @@ Singleton {
     }
 
     function openPackArchive(filePaths) {
+        if (!Theme.isSlotEnabled("StudioShell")) {
+            console.info("[StylePack] Slot disabled in active style: StudioShell");
+            return;
+        }
         dockOpen = false;
         let wasVisible = visible;
         _upsertTabAndActivate("ArchiveStudio", "", { mode: "pack", files: filePaths || [] }, true);
@@ -584,6 +610,10 @@ Singleton {
     }
 
     function openSmartFromFileManager(rawPath, category, fileSize, rect, dirPath) {
+        if (!Theme.isSlotEnabled("StudioShell")) {
+            console.info("[StylePack] Slot disabled in active style: StudioShell");
+            return false;
+        }
         let absPath = normalizePath(rawPath);
         if (!absPath) return false;
         let low = baseName(absPath).toLowerCase();
@@ -617,6 +647,10 @@ Singleton {
 
     function openStudioFromFileManager(studioId, rawPath, rect, dirPath) {
         let absPath = normalizePath(rawPath);
+        if (studioId !== "CodeEditor" && !Theme.isSlotEnabled("StudioShell")) {
+            console.info("[StylePack] Slot disabled in active style: StudioShell");
+            return;
+        }
         dockOpen = false;
         if (studioId === "CodeEditor") {
             EditorService.openFromFileManager(absPath, rect, dirPath);
@@ -640,6 +674,10 @@ Singleton {
     }
 
     function openBlockFromCodeEditor(studioId, blockText, lang, startIdx, endIdx, rect) {
+        if (!Theme.isSlotEnabled("StudioShell")) {
+            console.info("[StylePack] Slot disabled in active style: StudioShell");
+            return;
+        }
         dockOpen = false;
         let stack = navStack.slice();
         stack.push({
@@ -711,11 +749,19 @@ Singleton {
 
     function toggleStudio(studioId) {
         if (!studioId) {
+            if (!dockOpen && !Theme.isSlotEnabled("StudioDock")) {
+                console.info("[StylePack] Slot disabled in active style: StudioDock");
+                return;
+            }
             dockOpen = !dockOpen;
             return;
         }
         if (visible && activeStudioId === studioId) {
             closeStudio();
+            return;
+        }
+        if (!Theme.isSlotEnabled("StudioShell")) {
+            console.info("[StylePack] Slot disabled in active style: StudioShell");
             return;
         }
         openWith(studioId, "");

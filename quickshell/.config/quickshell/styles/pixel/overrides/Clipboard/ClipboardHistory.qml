@@ -1326,7 +1326,7 @@ ShellRoot {
         id: clipboardStyleOverlayLoader
         property bool keepAlive: false
         active: (typeof Theme !== "undefined" && Theme.styleEditorOpen) || keepAlive
-        source: active ? Qt.resolvedUrl("../Settings/ComponentStyleOverlay_UI.qml") : ""
+        source: active ? Qt.resolvedUrl("../../../../components/Settings/ComponentStyleOverlay_UI.qml") : ""
     }
     Connections {
         target: typeof Theme !== "undefined" ? Theme : null

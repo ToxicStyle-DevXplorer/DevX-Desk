@@ -12,7 +12,7 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls
 import "../../../../services"
-import "../Settings"
+import "../../../../components/Settings"
 import "StudentGraphLayout.js" as GraphLayout
 
 ColumnLayout {

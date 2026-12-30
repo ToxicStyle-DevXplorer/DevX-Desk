@@ -9,7 +9,7 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls
 import "../../../../services"
-import "../Settings"
+import "../../../../components/Settings"
 import "StudentLatex.js" as Latex
 
 ColumnLayout {

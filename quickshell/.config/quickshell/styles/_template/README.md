@@ -6,7 +6,7 @@
 
 ```text
 styles/<your_id>/
-├── style.json                  # Манифест (extends, палитра, layout, disabled, addons, lockscreen, overrides)
+├── style.json                  # Манифест (extends, палитра, layout, isolation, enabledSlots, disabledSlots, addons, lockscreen, overrides)
 ├── overrides/<Slot>.qml        # Опционально: полная замена любого встроенного слота
 ├── addons/<Addon>.qml          # Опционально: совершенно новые компоненты, которых нет в ядре
 ├── lockscreen/<Lock>.qml       # Опционально: эксклюзивные LockScreen UI
@@ -15,15 +15,21 @@ styles/<your_id>/
 
 > Папки, начинающиеся с `_` (например `_template`) или `.`, игнорируются сканером.
 
-## 2. Все поддерживаемые имена слотов (`overrides/` и `disabled[]`)
+## 2. Изоляция и поля манифеста `style.json`
+
+- `"isolation": "inherit"` *(по умолчанию)* — активны все встроенные слоты DevX-Desk, кроме перечисленных в `"disabledSlots"` *(legacy-ключ `"disabled"` тоже поддерживается и сливается)*.
+- `"isolation": "strict"` — монтируются **только** слоты из `"overrides"`, белого списка `"enabledSlots"`, `"addons"` и защищённые слоты (`Settings`, `LockScreen`, `Power`). Остальные слоты выгружаются (`0%` RAM/CPU), а IPC-вызовы к ним блокируются как в `shell.qml`, так и в синглтонах (`SystemState`, `StudentService`, `EditorService`, `StudioRouter`).
+- **Единственный источник правды для `overrides`:** если в `style.json` явно задан объект `"overrides": { ... }` **или** включён режим `"isolation": "strict"`, сканер `settings_helper --scan-styles` **не** делает автообнаружение файлов на диске — активны строго те слоты, которые явно перечислены в `"overrides"`. Автообнаружение `overrides/<Slot>.qml` и `overrides/<Slot>/<Slot>.qml` работает только для `inherit`/неуказанных паков без поля `"overrides"`.
+
+## 3. Все поддерживаемые имена слотов (`overrides` и `disabledSlots[]`)
 
 | Категория | Имена слотов | Примечание |
 |---|---|---|
-| **Eager (постоянные)** | `Bar`, `MainIsland`, `ShortcutsDock`, `ControlCenter`, `DesktopWidgets`, `CodeEditor`, `StudioShell`, `StudioDock`, `Settings` | `"Settings"` **нельзя** отключить через `disabled[]` (защита от блокировки настроек), но можно переопределить через `overrides/Settings.qml`. |
+| **Eager (постоянные)** | `Bar`, `MainIsland`, `ShortcutsDock`, `ControlCenter`, `DesktopWidgets`, `CodeEditor`, `StudioShell`, `StudioDock`, `Settings` | `"Settings"`, `"LockScreen"`, `"Power"` — **защищённые слоты**, их нельзя отключить через `disabledSlots[]` или `isolation: "strict"` (anti-lockout). `"Settings"` можно переопределить через `overrides`. |
 | **Lazy (по запросу)** | `FileManager`, `Player`, `YouTube`, `Overview`, `Wallpaper`, `Dashboard`, `Power`, `StudentCompanion`, `Network`, `AudioMixer`, `ScreenTools`, `DevPorts`, `HardwareLab`, `AgentDrawer`, `DeviceBridge`, `DropShelf`, `MediaLab`, `VaultLab`, `ActivityPulse` | Сохраняют ленивую выгрузку (`0%` RAM/CPU в покое) и все внешние `IpcHandler` в `shell.qml`. |
-| **Standalone** | `Screenshot` (`screenshot.qml`) | `AppLauncher`, `ClipboardHistory`, `LogoPicker` — этап 2 (отдельные `ShellRoot`). |
+| **Standalone** | `Screenshot` (`screenshot.qml`) | `AppLauncher`, `ClipboardHistory`, `LogoPicker` запускаются как отдельные процессы `quickshell -p ...` и пока не управляются `StyleSlot_UX` (этап 2). |
 
-## 3. Добавление нового Addon (`addons/`)
+## 4. Добавление нового Addon (`addons/`)
 
 В `style.json`:
 ```json
@@ -54,13 +60,13 @@ styles/<your_id>/
 - Контракт QML-компонента аддона (опциональный): `property string addonId`, `property bool open`, `function toggle()`, `function open()`, `function close()`, `function handleAction(actionName, payload)`.
 - Никогда не объявляй `IpcHandler` внутри `overrides/` или `addons/`!
 
-## 4. Хоткеи и вызов компонентов (`overrides/` и `addons/`)
+## 5. Хоткеи и вызов компонентов (`overrides/` и `addons/`)
 
 ### А. Переопределённые слоты (`overrides/`) — работают на **существующих** хоткеях автоматически
 
 Если ты создал свою версию встроенного компонента (например, `Network` или `ControlCenter`), **новые бинды в Hyprland добавлять не нужно** — все глобальные хоткеи `hypr/.config/hypr/hyprland.lua` и внешние `IpcHandler` в `shell.qml` автоматически открывают именно твой компонент, пока активен твой Style Pack:
 
-1. **Зарегистрируй точку входа в `style.json`** (обязательно, если компонент лежит в подпапке `overrides/<Slot>/<File>.qml`, а не плоским файлом `overrides/<Slot>.qml`):
+1. **Зарегистрируй точку входа в `style.json`** (обязательно, если задано поле `"overrides"`, включён `"isolation": "strict"` или компонент лежит в подпапке `overrides/<Slot>/<File>.qml`):
    ```json
    "overrides": {
      "Bar": "overrides/Bar/Bar.qml",
@@ -71,7 +77,7 @@ styles/<your_id>/
      "Overview": "overrides/Overview/WorkspaceOverview.qml"
    }
    ```
-   > В режиме `"isolation": "strict"` любой слот, указанный в `"overrides"`, автоматически считается включённым (`isSlotEnabled === true`).
+   > В режиме `"isolation": "strict"` слот считается включённым (`isSlotEnabled === true`), только если он явно указан в `"overrides"` (и файл существует) или в `"enabledSlots"`.
 
 2. **Соблюдай минимальный контракт открытия слота**, чтобы глобальные хоткеи и IPC могли им управлять:
 
@@ -85,13 +91,36 @@ styles/<your_id>/
 | `Dashboard` | `Ctrl + Shift + \`` | `quickshell ipc call devx toggleDash` | `visible: SystemState.dashboardOpen` |
 | `Power` | `Super + M` | `quickshell ipc call devx togglePower` | `visible: SystemState.powerMenuOpen` |
 | `AudioMixer` | `Super + Shift + A` | `quickshell ipc call audiomixer toggle` | `property bool overlayVisible`, `function toggle()`, `function close()` |
-| `ActivityPulse` | `Super + ...` | `quickshell ipc call activitypulse toggle` | `property bool overlayVisible`, `function toggle()`, `function close()` |
-| `StudentCompanion` | — | `quickshell ipc call student toggle` | `visible: StudentService.visible` |
+| `ActivityPulse` | `Super + N` | `quickshell ipc call activitypulse toggle` | `property bool overlayVisible`, `function toggle()`, `function close()` |
+| `StudentCompanion` | `Super + D` | `quickshell ipc call student toggle` | `visible: StudentService.visible` |
 
 3. Нажми **`↻ Rescan styles`** в **Settings → Appearance** (или выполни `quickshell ipc call style rescan`).
-   > **Важно про импорты синглтонов и подпапки:**
-   > - Внутри `overrides/<Slot>/<File>.qml` импортируй `import "../../../../theme"` и `import "../../../../services"` (для плоского `overrides/<Slot>.qml` — `import "../../../theme"` и `import "../../../services"`). `StyleSlot_UX` загружает оверрайд в той же URL-схеме, что и `shell.qml`, поэтому `SystemState`, `Theme`, `NotifService` и `StudentService` общие с ядром — и `Super + A` (`devx toggleCc`) открывает именно твой `ControlCenter`.
-   > - Если в подпапке `overrides/<Slot>/` несколько вспомогательных `.qml`-файлов (например, `Bar.qml` + `BarUp_UI.qml` + `BarCenter_UI.qml` + `BarDown_UI.qml`), положи рядом файл `qmldir` со списком типов (`BarUp_UI 1.0 BarUp_UI.qml` и т.д.).
+
+## 6. Чеклист переноса (копипаста) компонента из глобального `components/` в `styles/<id>/overrides/<Slot>/`
+
+Если ты скопировал модуль из `quickshell/.config/quickshell/components/<Slot>/` в `styles/<id>/overrides/<Slot>/`, **обязательно** пройди по этим пунктам — иначе `Loader` упадёт с `Loader.Error` и `StyleSlot_UX` молча откатится на стандартный системный компонент:
+
+1. **Поправь глубину всех относительных `import`:**
+   - Для **подпапки** `overrides/<Slot>/<File>.qml` (4 уровня вглубь от `quickshell/`):
+     - `import "../../theme"` → `import "../../../../theme"`
+     - `import "../../services"` → `import "../../../../services"`
+     - `import "../Shared"` → `import "../../../../components/Shared"`
+     - `import "../Settings"` → `import "../../../../components/Settings"`
+   - Для **плоского файла** `overrides/<Slot>.qml` (3 уровня вглубь от `quickshell/`):
+     - `import "../../../theme"`, `import "../../../services"`, `import "../../../components/Shared"`, `import "../../../components/Settings"`.
+   - `StyleSlot_UX` грузит оверрайд через ту же URL-схему `Qt.resolvedUrl(...)`, что и `shell.qml`, поэтому синглтоны `Theme`, `SystemState`, `StudentService`, `NotifService` остаются общими с ядром.
+2. **Поправь все относительные `Qt.resolvedUrl(...)` на хелперы и соседние компоненты:**
+   - `Qt.resolvedUrl("../../scripts/<helper>")` → `Qt.resolvedUrl("../../../../scripts/<helper>")` (ещё надёжнее: `(Quickshell.env("HOME") || "") + "/.config/quickshell/scripts/<helper>"`).
+   - `Qt.resolvedUrl("../Settings/<File>.qml")` → `Qt.resolvedUrl("../../../../components/Settings/<File>.qml")`.
+3. **Удали все скопированные блоки `IpcHandler { ... }`:**
+   - IPC-хендлеры обязаны жить только в `shell.qml` или синглтонах (`services/*.qml`), иначе будет конфликт дублирующихся таргетов.
+4. **Добавь `qmldir` для многофайловой подпапки** (если в `overrides/<Slot>/` есть дочерние QML-файлы вроде `BarUp_UI.qml`, `BarCenter_UI.qml` — перечисли их в `overrides/<Slot>/qmldir` в формате `BarUp_UI 1.0 BarUp_UI.qml`).
+5. **Явно зарегистрируй точку входа в `style.json` → `"overrides"`** и убедись, что сохранил контракт открытия/закрытия слота из таблицы выше (`visible`, `overlayVisible`, `toggle()`, `open()`, `close()`).
+6. **Прогони проверки перед тестированием:**
+   - `~/.config/quickshell/scripts/settings_helper --scan-styles` — нужный слот присутствует в `"overrides"` и указывает на `file:///...`.
+   - `/usr/lib/qt6/bin/qmllint quickshell/.config/quickshell/styles/<id>/overrides/<Slot>/*.qml` — нет ошибок `File or directory ... does not exist` или `was not found`.
+   - Ошибки загрузки `StyleSlot_UX` при переключении стиля также отображаются в **Settings → Appearance → Active Concept**.
+7. **Учти standalone-окна:** `AppLauncher.qml`, `ClipboardHistory.qml` и `LogoPicker.qml` запускаются напрямую через `quickshell -p ...` в `hyprland.lua` и пока не перехватываются через `StyleSlot_UX` (этап 2).
 
 ### Б. Новые компоненты (`addons/`) — через IPC `style`
 
@@ -107,7 +136,7 @@ hl.bind(mainMod .. " + Alt + P", hl.dsp.exec_cmd("quickshell ipc call style togg
 - `quickshell ipc call style toggle <addonId>` / `open <addonId>` / `close <addonId>`
 - `quickshell ipc call style call <addonId> <method> <arg>` — вызвать `handleAction(method, arg)`
 
-## 5. Как поделиться стилем одной папкой
+## 7. Как поделиться стилем одной папкой
 
 1. Запакуй `styles/<your_id>/` в архив (все ассеты держи внутри `assets/`).
 2. Получатель распаковывает папку в `~/.config/quickshell/styles/<your_id>/`.

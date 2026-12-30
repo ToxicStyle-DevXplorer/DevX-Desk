@@ -183,7 +183,14 @@ QtObject {
         target: "student"
         function toggle(): void { root.toggle(); }
         function open(): void { root.open(); }
-        function openTab(tabIdx: int): void { root.requestedTab = tabIdx; root.open(); }
+        function openTab(tabIdx: int): void {
+            if (!Theme.isSlotEnabled("StudentCompanion")) {
+                console.info("[StylePack] Slot disabled in active style: StudentCompanion");
+                return;
+            }
+            root.requestedTab = tabIdx;
+            root.open();
+        }
         function close(): void { root.close(); }
         function status(): string {
             return JSON.stringify({
@@ -210,8 +217,18 @@ QtObject {
         }
     }
 
-    function toggle(): void { root.visible = !root.visible; }
+    function toggle(): void {
+        if (!root.visible && !Theme.isSlotEnabled("StudentCompanion")) {
+            console.info("[StylePack] Slot disabled in active style: StudentCompanion");
+            return;
+        }
+        root.visible = !root.visible;
+    }
     function open(): void {
+        if (!Theme.isSlotEnabled("StudentCompanion")) {
+            console.info("[StylePack] Slot disabled in active style: StudentCompanion");
+            return;
+        }
         root.visible = true;
         if (root.stateLoaded && !root._flashcardsInitialized && !root.flashcardsLoading) {
             root._flashcardsInitialized = true;

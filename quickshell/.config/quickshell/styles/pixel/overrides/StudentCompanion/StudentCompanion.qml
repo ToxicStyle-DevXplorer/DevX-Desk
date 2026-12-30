@@ -16,7 +16,7 @@ import Quickshell.Wayland
 import "../../../../theme"
 import "../../../../services"
 import "../../../../components/Shared"
-import "../Settings"
+import "../../../../components/Settings"
 
 PanelWindow {
     id: root

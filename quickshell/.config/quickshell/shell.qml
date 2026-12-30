@@ -143,6 +143,10 @@ ShellRoot {
     Connections {
         target: StudioRouter
         function onReturnToFileManagerRequested(dirPath, filePath) {
+            if (!Theme.isSlotEnabled("FileManager")) {
+                console.info("[StylePack] Slot disabled in active style:", "FileManager");
+                return;
+            }
             fmUnloadTimer.stop();
             fileManagerLoader.pendingRestoreDir = dirPath || "";
             fileManagerLoader.pendingRestoreFile = filePath || "";
@@ -176,6 +180,10 @@ ShellRoot {
             EditorService.finishSmartToggleNoFm();
         }
         function onReturnToFileManagerRequested(dirPath, filePath) {
+            if (!Theme.isSlotEnabled("FileManager")) {
+                console.info("[StylePack] Slot disabled in active style:", "FileManager");
+                return;
+            }
             fmUnloadTimer.stop();
             fileManagerLoader.pendingRestoreDir = dirPath || "";
             fileManagerLoader.pendingRestoreFile = filePath || "";
@@ -233,6 +241,10 @@ ShellRoot {
     Connections {
         target: StudentService
         function onFilePickerRequested(filters, callbackId) {
+            if (!Theme.isSlotEnabled("FileManager")) {
+                console.info("[StylePack] Slot disabled in active style:", "FileManager");
+                return;
+            }
             fmUnloadTimer.stop();
             fileManagerLoader.pendingPickerFilters = filters || [];
             fileManagerLoader.pendingPickerCallbackId = callbackId || "student-flashcards";
@@ -438,11 +450,11 @@ ShellRoot {
         slotName: "Overview"
         when: false
         defaultComponent: Component { WorkspaceOverview {} }
-        Component.onCompleted: if (SystemState.overviewOpen) when = true
+        Component.onCompleted: if (SystemState.overviewOpen && Theme.isSlotEnabled("Overview")) when = true
         Connections {
             target: SystemState
             function onOverviewOpenChanged() {
-                if (SystemState.overviewOpen) {
+                if (SystemState.overviewOpen && Theme.isSlotEnabled("Overview")) {
                     ovUnloadTimer.stop();
                     overviewLoader.when = true;
                 } else {
@@ -463,7 +475,7 @@ ShellRoot {
         when: false
         defaultComponent: Component { WallpaperPicker {} }
         readonly property bool hasWsBindings: item !== null && item.wsWallpaperMap !== undefined && Object.keys(item.wsWallpaperMap || {}).length > 0
-        Component.onCompleted: if (SystemState.wallpaperPickerOpen) when = true
+        Component.onCompleted: if (SystemState.wallpaperPickerOpen && Theme.isSlotEnabled("Wallpaper")) when = true
         onHasWsBindingsChanged: {
             if (!hasWsBindings && !SystemState.wallpaperPickerOpen)
                 wallUnloadTimer.start();
@@ -471,7 +483,7 @@ ShellRoot {
         Connections {
             target: SystemState
             function onWallpaperPickerOpenChanged() {
-                if (SystemState.wallpaperPickerOpen) {
+                if (SystemState.wallpaperPickerOpen && Theme.isSlotEnabled("Wallpaper")) {
                     wallUnloadTimer.stop();
                     wallpaperLoader.when = true;
                 } else if (!wallpaperLoader.hasWsBindings) {
@@ -492,7 +504,7 @@ ShellRoot {
         when: false
         defaultComponent: Component { Dashboard {} }
         readonly property bool hasBackgroundJob: item !== null && Boolean(item.fanBoostActive)
-        Component.onCompleted: if (SystemState.dashboardOpen) when = true
+        Component.onCompleted: if (SystemState.dashboardOpen && Theme.isSlotEnabled("Dashboard")) when = true
         onHasBackgroundJobChanged: {
             if (!hasBackgroundJob && !SystemState.dashboardOpen)
                 dashUnloadTimer.start();
@@ -500,7 +512,7 @@ ShellRoot {
         Connections {
             target: SystemState
             function onDashboardOpenChanged() {
-                if (SystemState.dashboardOpen) {
+                if (SystemState.dashboardOpen && Theme.isSlotEnabled("Dashboard")) {
                     dashUnloadTimer.stop();
                     dashLoader.when = true;
                 } else if (!dashLoader.hasBackgroundJob) {
@@ -553,11 +565,11 @@ ShellRoot {
         slotName: "StudentCompanion"
         when: false
         defaultComponent: Component { StudentCompanion {} }
-        Component.onCompleted: if (StudentService.visible) when = true
+        Component.onCompleted: if (StudentService.visible && Theme.isSlotEnabled("StudentCompanion")) when = true
         Connections {
             target: StudentService
             function onVisibleChanged() {
-                if (StudentService.visible) {
+                if (StudentService.visible && Theme.isSlotEnabled("StudentCompanion")) {
                     studentUnloadTimer.stop();
                     studentLoader.when = true;
                 } else {

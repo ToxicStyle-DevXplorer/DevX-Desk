@@ -18,7 +18,14 @@ Flickable {
     readonly property var iconShapes: [ { "id": "preset", "t": "Auto" }, { "id": "circle", "t": "Circle" }, { "id": "squircle", "t": "Squircle" }, { "id": "square", "t": "Square" }, { "id": "plain", "t": "Plain" }, { "id": "manga", "t": "Manga Pop" } ]
     readonly property var selStyles: [ { "id": "preset", "t": "Auto" }, { "id": "tint", "t": "Tint (One UI)" }, { "id": "fill", "t": "Pill (M3 / iOS)" }, { "id": "indicator", "t": "Bar (Fluent)" }, { "id": "outline", "t": "Outline (Nothing)" }, { "id": "manga", "t": "Manga Pop" } ]
     readonly property var switchStyles: [ { "id": "preset", "t": "Auto" }, { "id": "m3", "t": "Material 3" }, { "id": "oneui", "t": "One UI" }, { "id": "ios", "t": "iOS" }, { "id": "fluent", "t": "Fluent" }, { "id": "manga", "t": "Manga Pop" } ]
-    readonly property var fontPresets: ["", "Inter", "Roboto", "Google Sans", "SF Pro Display", "Noto Sans", "Ubuntu", "Cantarell", "JetBrains Mono"]
+    readonly property var fontPresets: ["", "Silkscreen", "Pixelify Sans", "Doto", "Space Grotesk", "Space Mono", "JetBrainsMono Nerd Font", "Inter", "Roboto", "Google Sans", "Noto Sans", "Ubuntu"]
+    readonly property var devxBundledFonts: ({ "Silkscreen": true, "Pixelify Sans": true, "Doto": true, "Space Grotesk": true, "Space Mono": true })
+    readonly property var specimenSizes: [18, 28, 40, 52]
+    readonly property var specimenSamples: [
+        { "id": "google", "label": "Google", "text": "Whereas disregard and contempt for human rights have resulted" },
+        { "id": "ru", "label": "Кириллица", "text": "Съешь же ещё этих мягких французских булок, да выпей чаю" },
+        { "id": "code", "label": "0-9 / Code", "text": "const fps = 144; // 0123456789 !@#%^&*()_+-=[]{}|;:'\"<>,.?" }
+    ]
     anchors.fill: parent
     anchors.rightMargin: -12
     contentHeight: appCol.implicitHeight + 16
@@ -2097,23 +2104,1301 @@ Flickable {
 
                                     }
 
-                                    SettingsKit_UI.SText { ui: host; text: "Font · now: " + host.fontUi; size: 13; font.weight: Font.Medium }
+                                    ColumnLayout {
 
-                                    Flow {
+                                        id: fontStudio
 
-                                        Layout.fillWidth: true; spacing: 8
+                                        Layout.fillWidth: true
 
-                                        Repeater {
+                                        spacing: 10
 
-                                            model: appFlick.fontPresets
 
-                                            delegate: SettingsKit_UI.SChip { required property string modelData; ui: host; text: modelData === "" ? "From style" : modelData; selected: host.fontOverride === modelData; onClicked: host.fontOverride = modelData }
+
+                                        property var allFonts: []
+
+                                        property string searchQuery: ""
+
+                                        property bool dropdownOpen: false
+
+                                        property int highlightIndex: 0
+
+                                        property string hoveredFont: ""
+
+                                        property int specimenSize: 28
+
+                                        property bool specimenBold: false
+
+                                        property bool specimenUpper: true
+
+
+
+                                        readonly property bool hasInvalidPathFont: {
+
+                                            const f = String(host.fontOverride || "");
+
+                                            const low = f.toLowerCase();
+
+                                            return f.indexOf("/") !== -1 || f.indexOf("\\") !== -1
+
+                                                || low.endsWith(".ttf") || low.endsWith(".otf")
+
+                                                || low.endsWith(".ttc") || low.endsWith(".woff") || low.endsWith(".woff2");
+
+                                        }
+
+                                        readonly property string previewFamily: hoveredFont !== "" ? hoveredFont : (hasInvalidPathFont ? host.sty.font : host.fontUi)
+
+                                        readonly property var filteredFonts: {
+
+                                            const q = String(searchQuery || "").trim().toLowerCase();
+
+                                            const out = [];
+
+                                            if (q === "") {
+
+                                                out.push({ "name": "", "isAuto": true, "isDevx": false });
+
+                                            }
+
+                                            const src = allFonts;
+
+                                            for (let i = 0; i < src.length; i++) {
+
+                                                const fam = src[i];
+
+                                                if (q === "" || fam.toLowerCase().indexOf(q) !== -1) {
+
+                                                    out.push({ "name": fam, "isAuto": false, "isDevx": Boolean(appFlick.devxBundledFonts[fam]) });
+
+                                                }
+
+                                            }
+
+                                            return out;
+
+                                        }
+
+
+
+                                        function reloadFonts() {
+
+                                            const raw = Qt.fontFamilies();
+
+                                            const seen = Object.create(null);
+
+                                            const list = [];
+
+                                            for (let i = 0; i < raw.length; i++) {
+
+                                                const fam = String(raw[i] || "").trim();
+
+                                                if (fam === "" || seen[fam]) continue;
+
+                                                seen[fam] = true;
+
+                                                list.push(fam);
+
+                                            }
+
+                                            list.sort(function(a, b) {
+
+                                                const da = Boolean(appFlick.devxBundledFonts[a]);
+
+                                                const db = Boolean(appFlick.devxBundledFonts[b]);
+
+                                                if (da !== db) return da ? -1 : 1;
+
+                                                const la = a.toLowerCase();
+
+                                                const lb = b.toLowerCase();
+
+                                                if (la < lb) return -1;
+
+                                                if (la > lb) return 1;
+
+                                                return 0;
+
+                                            });
+
+                                            allFonts = list;
+
+                                        }
+
+
+
+                                        function applyFontEntry(entry) {
+
+                                            if (!entry) return;
+
+                                            host.fontOverride = entry.isAuto ? "" : String(entry.name || "");
+
+                                            hoveredFont = "";
+
+                                            highlightIndex = 0;
+
+                                            dropdownOpen = false;
+
+                                            searchQuery = "";
+
+                                            if (fontSearchInput.text !== "") fontSearchInput.text = "";
+
+                                            fontSearchInput.focus = false;
+
+                                        }
+
+
+
+                                        function normalizeFontToken(str) {
+
+                                            return String(str || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+
+                                        }
+
+
+
+                                        function applyTypedFont(rawText) {
+
+                                            const t = String(rawText || "").trim();
+
+                                            const low = t.toLowerCase();
+
+                                            const isPath = t.indexOf("/") !== -1 || t.indexOf("\\") !== -1
+
+                                                || low.endsWith(".ttf") || low.endsWith(".otf")
+
+                                                || low.endsWith(".ttc") || low.endsWith(".woff") || low.endsWith(".woff2");
+
+
+
+                                            if (t === "") {
+
+                                                if (dropdownOpen && filteredFonts.length > 0 && highlightIndex >= 0 && highlightIndex < filteredFonts.length) {
+
+                                                    applyFontEntry(filteredFonts[highlightIndex]);
+
+                                                } else {
+
+                                                    applyFontEntry({ "name": "", "isAuto": true });
+
+                                                }
+
+                                                return;
+
+                                            }
+
+
+
+                                            if (!isPath && dropdownOpen && filteredFonts.length > 0 && highlightIndex >= 0 && highlightIndex < filteredFonts.length) {
+
+                                                const sel = filteredFonts[highlightIndex];
+
+                                                if (sel) {
+
+                                                    applyFontEntry(sel);
+
+                                                    return;
+
+                                                }
+
+                                            }
+
+
+
+                                            let cand = t;
+
+                                            if (isPath) {
+
+                                                const parts = cand.split(/[\\/]/);
+
+                                                cand = parts[parts.length - 1]
+
+                                                    .replace(/\.(ttf|otf|ttc|woff2?)$/i, "")
+
+                                                    .replace(/\[[^\]]*\]/g, "")
+
+                                                    .replace(/[-_](VariableFont.*|ExtraLight|SemiBold|ExtraBold|Regular|Italic|Light|Medium|Bold|Thin|Black|VF)+(?:Italic)?$/i, "")
+
+                                                    .replace(/[-_]+/g, " ")
+
+                                                    .trim();
+
+                                            }
+
+                                            const normCand = normalizeFontToken(cand);
+
+                                            const list = allFonts;
+
+                                            for (let i = 0; i < list.length; i++) {
+
+                                                if (list[i].toLowerCase() === cand.toLowerCase() || (normCand !== "" && normalizeFontToken(list[i]) === normCand)) {
+
+                                                    applyFontEntry({ "name": list[i], "isAuto": false });
+
+                                                    return;
+
+                                                }
+
+                                            }
+
+                                            for (let j = 0; j < list.length; j++) {
+
+                                                const nf = normalizeFontToken(list[j]);
+
+                                                if (normCand.length >= 3 && nf.indexOf(normCand) !== -1) {
+
+                                                    applyFontEntry({ "name": list[j], "isAuto": false });
+
+                                                    return;
+
+                                                }
+
+                                            }
+
+                                            if (filteredFonts.length > 0 && highlightIndex >= 0 && highlightIndex < filteredFonts.length) {
+
+                                                applyFontEntry(filteredFonts[highlightIndex]);
+
+                                            }
+
+                                        }
+
+
+
+                                        onDropdownOpenChanged: {
+
+                                            if (!dropdownOpen) hoveredFont = "";
+
+                                        }
+
+
+
+                                        Component.onCompleted: reloadFonts()
+
+
+
+                                        // Заголовок + предупреждение при пути вместо имени семейства
+
+                                        RowLayout {
+
+                                            Layout.fillWidth: true
+
+                                            spacing: 8
+
+
+
+                                            SettingsKit_UI.SText {
+
+                                                ui: host
+
+                                                text: "Font · now: " + (fontStudio.hasInvalidPathFont ? host.sty.font : host.fontUi)
+
+                                                size: 13
+
+                                                font.weight: Font.Medium
+
+                                                Layout.fillWidth: true
+
+                                            }
+
+
+
+                                            Rectangle {
+
+                                                visible: fontStudio.hasInvalidPathFont
+
+                                                Layout.preferredHeight: 20
+
+                                                Layout.preferredWidth: pathWarnTxt.implicitWidth + 14
+
+                                                radius: host.r(6)
+
+                                                color: Qt.alpha(host.cDanger, host.isDark ? 0.18 : 0.12)
+
+                                                border.width: 1
+
+                                                border.color: host.cDanger
+
+
+
+                                                Text {
+
+                                                    id: pathWarnTxt
+
+                                                    anchors.centerIn: parent
+
+                                                    text: "Path detected — pick family name below"
+
+                                                    textFormat: Text.PlainText
+
+                                                    renderType: Text.QtRendering
+
+                                                    color: host.cDanger
+
+                                                    font.family: Theme.uiFontMono
+
+                                                    font.pixelSize: 10
+
+                                                    font.bold: true
+
+                                                }
+
+                                            }
+
+
+
+                                            SettingsKit_UI.SChip {
+
+                                                visible: host.fontOverride !== ""
+
+                                                ui: host
+
+                                                text: "Reset"
+
+                                                selected: false
+
+                                                onClicked: fontStudio.applyFontEntry({ "name": "", "isAuto": true })
+
+                                            }
+
+                                        }
+
+
+
+                                        // Быстрые чипы пресетов (включая DevX-Desk шрифты)
+
+                                        Flow {
+
+                                            Layout.fillWidth: true; spacing: 8
+
+                                            Repeater {
+
+                                                model: appFlick.fontPresets
+
+                                                delegate: SettingsKit_UI.SChip {
+
+                                                    required property string modelData
+
+                                                    ui: host
+
+                                                    text: modelData === "" ? "From style" : modelData
+
+                                                    selected: host.fontOverride === modelData
+
+                                                    onClicked: fontStudio.applyFontEntry({ "name": modelData, "isAuto": modelData === "" })
+
+                                                }
+
+                                            }
+
+                                        }
+
+
+
+                                        // Поле поиска с выпадающим списком всех шрифтов системы
+
+                                        Rectangle {
+
+                                            id: fontSearchBox
+
+                                            Layout.fillWidth: true
+
+                                            Layout.preferredHeight: 40
+
+                                            radius: host.r(10)
+
+                                            color: host.glass(host.cBg, 0.72)
+
+                                            border.width: fontSearchInput.activeFocus || fontStudio.dropdownOpen ? 2 : 1
+
+                                            border.color: fontSearchInput.activeFocus || fontStudio.dropdownOpen ? host.accent : host.glass(host.cText, 0.18)
+
+
+
+                                            RowLayout {
+
+                                                anchors.fill: parent
+
+                                                anchors.leftMargin: 12
+
+                                                anchors.rightMargin: 8
+
+                                                spacing: 8
+
+
+
+                                                Text {
+
+                                                    text: "\uf002"
+
+                                                    textFormat: Text.PlainText
+
+                                                    renderType: Text.QtRendering
+
+                                                    color: fontSearchInput.activeFocus ? host.accent : host.cTextDim
+
+                                                    font.family: Theme.uiFontMono
+
+                                                    font.pixelSize: 12
+
+                                                }
+
+
+
+                                                TextInput {
+
+                                                    id: fontSearchInput
+
+                                                    Layout.fillWidth: true
+
+                                                    Layout.alignment: Qt.AlignVCenter
+
+                                                    selectByMouse: true
+
+                                                    color: host.cText
+
+                                                    selectionColor: Qt.alpha(host.accent, 0.35)
+
+                                                    font.family: host.fontUi
+
+                                                    font.pixelSize: 13
+
+                                                    clip: true
+
+                                                    onActiveFocusChanged: {
+
+                                                        if (activeFocus) fontStudio.dropdownOpen = true;
+
+                                                    }
+
+                                                    onTextEdited: {
+
+                                                        fontStudio.searchQuery = text;
+
+                                                        fontStudio.dropdownOpen = true;
+
+                                                        fontStudio.highlightIndex = 0;
+
+                                                        if (fontListView.count > 0) fontListView.positionViewAtBeginning();
+
+                                                    }
+
+                                                    Keys.onPressed: (ev) => {
+
+                                                        if (ev.key === Qt.Key_Down) {
+
+                                                            fontStudio.dropdownOpen = true;
+
+                                                            if (fontStudio.filteredFonts.length > 0) {
+
+                                                                fontStudio.highlightIndex = Math.min(fontStudio.filteredFonts.length - 1, fontStudio.highlightIndex + 1);
+
+                                                                fontListView.positionViewAtIndex(fontStudio.highlightIndex, ListView.Contain);
+
+                                                                const it = fontStudio.filteredFonts[fontStudio.highlightIndex];
+
+                                                                if (it) fontStudio.hoveredFont = it.isAuto ? host.sty.font : it.name;
+
+                                                            }
+
+                                                            ev.accepted = true;
+
+                                                        } else if (ev.key === Qt.Key_Up) {
+
+                                                            fontStudio.dropdownOpen = true;
+
+                                                            if (fontStudio.filteredFonts.length > 0) {
+
+                                                                fontStudio.highlightIndex = Math.max(0, fontStudio.highlightIndex - 1);
+
+                                                                fontListView.positionViewAtIndex(fontStudio.highlightIndex, ListView.Contain);
+
+                                                                const it = fontStudio.filteredFonts[fontStudio.highlightIndex];
+
+                                                                if (it) fontStudio.hoveredFont = it.isAuto ? host.sty.font : it.name;
+
+                                                            }
+
+                                                            ev.accepted = true;
+
+                                                        } else if (ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter) {
+
+                                                            fontStudio.applyTypedFont(text);
+
+                                                            ev.accepted = true;
+
+                                                        } else if (ev.key === Qt.Key_Escape) {
+
+                                                            fontStudio.dropdownOpen = false;
+
+                                                            focus = false;
+
+                                                            ev.accepted = true;
+
+                                                        }
+
+                                                    }
+
+
+
+                                                    Text {
+
+                                                        anchors.fill: parent
+
+                                                        verticalAlignment: Text.AlignVCenter
+
+                                                        visible: fontSearchInput.text === ""
+
+                                                        text: "Search " + fontStudio.allFonts.length + " installed fonts (Silkscreen, Pixelify, Doto…)"
+
+                                                        textFormat: Text.PlainText
+
+                                                        renderType: Text.QtRendering
+
+                                                        color: host.cTextDim
+
+                                                        font.family: host.fontUi
+
+                                                        font.pixelSize: 12
+
+                                                        elide: Text.ElideRight
+
+                                                    }
+
+                                                }
+
+
+
+                                                Rectangle {
+
+                                                    visible: fontSearchInput.text !== ""
+
+                                                    Layout.preferredWidth: 22
+
+                                                    Layout.preferredHeight: 22
+
+                                                    radius: host.r(6)
+
+                                                    color: clearFontSearchM.containsMouse ? host.glass(host.cText, 0.14) : "transparent"
+
+                                                    Text {
+
+                                                        anchors.fill: parent
+
+                                                        horizontalAlignment: Text.AlignHCenter
+
+                                                        verticalAlignment: Text.AlignVCenter
+
+                                                        text: "×"
+
+                                                        textFormat: Text.PlainText
+
+                                                        renderType: Text.QtRendering
+
+                                                        color: host.cTextDim
+
+                                                        font.family: Theme.uiFontMono
+
+                                                        font.pixelSize: 14
+
+                                                        font.bold: true
+
+                                                    }
+
+                                                    MouseArea {
+
+                                                        id: clearFontSearchM
+
+                                                        anchors.fill: parent
+
+                                                        hoverEnabled: true
+
+                                                        cursorShape: Qt.PointingHandCursor
+
+                                                        onClicked: {
+
+                                                            fontSearchInput.text = "";
+
+                                                            fontStudio.searchQuery = "";
+
+                                                            fontStudio.highlightIndex = 0;
+
+                                                            if (fontListView.count > 0) fontListView.positionViewAtBeginning();
+
+                                                            fontSearchInput.forceActiveFocus();
+
+                                                        }
+
+                                                    }
+
+                                                }
+
+
+
+                                                Rectangle {
+
+                                                    Layout.preferredHeight: 22
+
+                                                    Layout.preferredWidth: countTxt.implicitWidth + 12
+
+                                                    radius: host.r(6)
+
+                                                    color: host.glass(host.cText, 0.08)
+
+                                                    Text {
+
+                                                        id: countTxt
+
+                                                        anchors.centerIn: parent
+
+                                                        text: String(fontStudio.filteredFonts.length)
+
+                                                        textFormat: Text.PlainText
+
+                                                        renderType: Text.QtRendering
+
+                                                        color: host.cTextDim
+
+                                                        font.family: Theme.uiFontMono
+
+                                                        font.pixelSize: 10
+
+                                                        font.bold: true
+
+                                                    }
+
+                                                }
+
+
+
+                                                Rectangle {
+
+                                                    Layout.preferredWidth: 28
+
+                                                    Layout.preferredHeight: 26
+
+                                                    radius: host.r(7)
+
+                                                    color: toggleDropM.containsMouse ? Qt.alpha(host.accent, 0.18) : host.glass(host.cText, 0.06)
+
+                                                    border.width: 1
+
+                                                    border.color: fontStudio.dropdownOpen ? host.accent : host.glass(host.cText, 0.14)
+
+                                                    Text {
+
+                                                        anchors.fill: parent
+
+                                                        horizontalAlignment: Text.AlignHCenter
+
+                                                        verticalAlignment: Text.AlignVCenter
+
+                                                        text: fontStudio.dropdownOpen ? "▴" : "▾"
+
+                                                        textFormat: Text.PlainText
+
+                                                        renderType: Text.QtRendering
+
+                                                        color: fontStudio.dropdownOpen ? host.accent : host.cText
+
+                                                        font.family: Theme.uiFontMono
+
+                                                        font.pixelSize: 12
+
+                                                    }
+
+                                                    MouseArea {
+
+                                                        id: toggleDropM
+
+                                                        anchors.fill: parent
+
+                                                        hoverEnabled: true
+
+                                                        cursorShape: Qt.PointingHandCursor
+
+                                                        onClicked: fontStudio.dropdownOpen = !fontStudio.dropdownOpen
+
+                                                    }
+
+                                                }
+
+                                            }
+
+                                        }
+
+
+
+                                        // Выпадающий список шрифтов с живым превью каждой строки
+
+                                        Rectangle {
+
+                                            id: fontDropdown
+
+                                            visible: fontStudio.dropdownOpen
+
+                                            Layout.fillWidth: true
+
+                                            Layout.preferredHeight: Math.min(264, Math.max(54, fontListView.count * 54 + 8))
+
+                                            radius: host.r(10)
+
+                                            color: host.isDark ? Qt.rgba(0.06, 0.07, 0.09, 0.96) : host.glass(host.cSurface, 0.98)
+
+                                            border.width: 1
+
+                                            border.color: Qt.alpha(host.accent, 0.55)
+
+
+
+                                            HoverHandler {
+
+                                                onHoveredChanged: if (!hovered) fontStudio.hoveredFont = ""
+
+                                            }
+
+
+
+                                            ListView {
+
+                                                id: fontListView
+
+                                                anchors.fill: parent
+
+                                                anchors.margins: 4
+
+                                                model: fontStudio.filteredFonts
+
+                                                reuseItems: true
+
+                                                pixelAligned: true
+
+                                                clip: true
+
+                                                spacing: 2
+
+                                                boundsBehavior: Flickable.StopAtBounds
+
+                                                cacheBuffer: 320
+
+                                                interactive: contentHeight > height
+
+                                                ScrollBar.vertical: SScrollBar { ui: host }
+
+
+
+                                                delegate: Rectangle {
+
+                                                    id: fontRow
+
+                                                    required property var modelData
+
+                                                    required property int index
+
+                                                    readonly property bool isCurrent: fontRow.modelData.isAuto ? (host.fontOverride === "") : (host.fontOverride === fontRow.modelData.name)
+
+                                                    readonly property bool isHighlighted: fontStudio.highlightIndex === fontRow.index
+
+                                                    readonly property string effFam: fontRow.modelData.isAuto ? host.sty.font : String(fontRow.modelData.name || "")
+
+
+
+                                                    width: fontListView.width - (fontListView.interactive ? 12 : 0)
+
+                                                    height: 52
+
+                                                    radius: host.r(8)
+
+                                                    color: fontRow.isCurrent ? Qt.alpha(host.accent, host.isDark ? 0.20 : 0.14)
+
+                                                         : (fontRow.isHighlighted ? host.glass(host.cText, 0.09) : "transparent")
+
+                                                    border.width: fontRow.isCurrent ? 1 : 0
+
+                                                    border.color: Qt.alpha(host.accent, 0.55)
+
+
+
+                                                    ColumnLayout {
+
+                                                        anchors.fill: parent
+
+                                                        anchors.leftMargin: 10
+
+                                                        anchors.rightMargin: 10
+
+                                                        anchors.topMargin: 5
+
+                                                        anchors.bottomMargin: 5
+
+                                                        spacing: 1
+
+
+
+                                                        RowLayout {
+
+                                                            Layout.fillWidth: true
+
+                                                            spacing: 6
+
+
+
+                                                            Text {
+
+                                                                Layout.fillWidth: true
+
+                                                                text: fontRow.modelData.isAuto ? ("From style (" + host.sty.font + ")") : fontRow.modelData.name
+
+                                                                textFormat: Text.PlainText
+
+                                                                renderType: Text.QtRendering
+
+                                                                color: fontRow.isCurrent ? host.accent : host.cText
+
+                                                                font.family: host.fontUi
+
+                                                                font.pixelSize: 12
+
+                                                                font.weight: fontRow.isCurrent ? Font.DemiBold : Font.Medium
+
+                                                                elide: Text.ElideRight
+
+                                                            }
+
+
+
+                                                            Rectangle {
+
+                                                                visible: fontRow.modelData.isDevx
+
+                                                                Layout.preferredHeight: 16
+
+                                                                Layout.preferredWidth: devxTagTxt.implicitWidth + 10
+
+                                                                radius: host.r(4)
+
+                                                                color: Qt.alpha(host.accent, 0.18)
+
+                                                                border.width: 1
+
+                                                                border.color: Qt.alpha(host.accent, 0.45)
+
+                                                                Text {
+
+                                                                    id: devxTagTxt
+
+                                                                    anchors.centerIn: parent
+
+                                                                    text: "DEVX"
+
+                                                                    textFormat: Text.PlainText
+
+                                                                    renderType: Text.QtRendering
+
+                                                                    color: host.accent
+
+                                                                    font.family: Theme.uiFontMono
+
+                                                                    font.pixelSize: 9
+
+                                                                    font.bold: true
+
+                                                                }
+
+                                                            }
+
+
+
+                                                            Rectangle {
+
+                                                                visible: fontRow.isCurrent
+
+                                                                Layout.preferredHeight: 16
+
+                                                                Layout.preferredWidth: actTagTxt.implicitWidth + 10
+
+                                                                radius: host.r(4)
+
+                                                                color: host.accent
+
+                                                                Text {
+
+                                                                    id: actTagTxt
+
+                                                                    anchors.centerIn: parent
+
+                                                                    text: "ACTIVE"
+
+                                                                    textFormat: Text.PlainText
+
+                                                                    renderType: Text.QtRendering
+
+                                                                    color: host.onAccent
+
+                                                                    font.family: Theme.uiFontMono
+
+                                                                    font.pixelSize: 9
+
+                                                                    font.bold: true
+
+                                                                }
+
+                                                            }
+
+                                                        }
+
+
+
+                                                        Text {
+
+                                                            Layout.fillWidth: true
+
+                                                            text: "Aa Bb Cc · The quick brown fox 0123"
+
+                                                            textFormat: Text.PlainText
+
+                                                            renderType: Text.QtRendering
+
+                                                            color: host.cTextDim
+
+                                                            font.family: fontRow.effFam
+
+                                                            font.pixelSize: 13
+
+                                                            elide: Text.ElideRight
+
+                                                        }
+
+                                                    }
+
+
+
+                                                    MouseArea {
+
+                                                        anchors.fill: parent
+
+                                                        hoverEnabled: true
+
+                                                        cursorShape: Qt.PointingHandCursor
+
+                                                        onEntered: {
+
+                                                            fontStudio.highlightIndex = fontRow.index;
+
+                                                            fontStudio.hoveredFont = fontRow.effFam;
+
+                                                        }
+
+                                                        onClicked: fontStudio.applyFontEntry(fontRow.modelData)
+
+                                                    }
+
+                                                }
+
+                                            }
+
+
+
+                                            Text {
+
+                                                anchors.centerIn: parent
+
+                                                visible: fontListView.count === 0
+
+                                                text: "No matching font families found"
+
+                                                textFormat: Text.PlainText
+
+                                                renderType: Text.QtRendering
+
+                                                color: host.cTextDim
+
+                                                font.family: host.fontUi
+
+                                                font.pixelSize: 12
+
+                                            }
+
+                                        }
+
+
+
+                                        // Карточка-спесимен в стиле Google Fonts (редактируемый живой предпросмотр)
+
+                                        Rectangle {
+
+                                            Layout.fillWidth: true
+
+                                            Layout.preferredHeight: specimenCol.implicitHeight + 24
+
+                                            radius: host.r(12)
+
+                                            color: host.glass(host.cBg, 0.76)
+
+                                            border.width: 1
+
+                                            border.color: fontStudio.hoveredFont !== "" ? host.accent : host.glass(host.cText, 0.14)
+
+
+
+                                            ColumnLayout {
+
+                                                id: specimenCol
+
+                                                anchors.fill: parent
+
+                                                anchors.margins: 12
+
+                                                spacing: 10
+
+
+
+                                                RowLayout {
+
+                                                    Layout.fillWidth: true
+
+                                                    spacing: 8
+
+
+
+                                                    Text {
+
+                                                        Layout.fillWidth: true
+
+                                                        text: fontStudio.previewFamily
+
+                                                        textFormat: Text.PlainText
+
+                                                        renderType: Text.QtRendering
+
+                                                        color: host.cText
+
+                                                        font.family: fontStudio.previewFamily
+
+                                                        font.pixelSize: 22
+
+                                                        elide: Text.ElideRight
+
+                                                    }
+
+
+
+                                                    Rectangle {
+
+                                                        Layout.preferredHeight: 20
+
+                                                        Layout.preferredWidth: specBadgeTxt.implicitWidth + 14
+
+                                                        radius: host.r(6)
+
+                                                        color: fontStudio.hoveredFont !== ""
+
+                                                             ? Qt.alpha(host.accent, 0.22)
+
+                                                             : host.glass(host.cText, 0.08)
+
+                                                        border.width: 1
+
+                                                        border.color: fontStudio.hoveredFont !== ""
+
+                                                                    ? host.accent
+
+                                                                    : host.glass(host.cText, 0.18)
+
+
+
+                                                        Text {
+
+                                                            id: specBadgeTxt
+
+                                                            anchors.centerIn: parent
+
+                                                            text: fontStudio.hoveredFont !== "" ? "HOVER PREVIEW"
+
+                                                                : (fontStudio.hasInvalidPathFont ? "FALLBACK ACTIVE"
+
+                                                                : (appFlick.devxBundledFonts[fontStudio.previewFamily] ? "DEVX FONT"
+
+                                                                : (host.fontOverride === "" ? "STYLE DEFAULT" : "ACTIVE")))
+
+                                                            textFormat: Text.PlainText
+
+                                                            renderType: Text.QtRendering
+
+                                                            color: fontStudio.hoveredFont !== "" ? host.accent : host.cTextDim
+
+                                                            font.family: Theme.uiFontMono
+
+                                                            font.pixelSize: 9
+
+                                                            font.bold: true
+
+                                                        }
+
+                                                    }
+
+                                                }
+
+
+
+                                                Flow {
+
+                                                    Layout.fillWidth: true
+
+                                                    spacing: 6
+
+
+
+                                                    Repeater {
+
+                                                        model: appFlick.specimenSamples
+
+                                                        delegate: SettingsKit_UI.SChip {
+
+                                                            required property var modelData
+
+                                                            ui: host
+
+                                                            text: modelData.label
+
+                                                            selected: specimenEdit.text === modelData.text
+
+                                                            onClicked: specimenEdit.text = modelData.text
+
+                                                        }
+
+                                                    }
+
+
+
+                                                    Repeater {
+
+                                                        model: appFlick.specimenSizes
+
+                                                        delegate: SettingsKit_UI.SChip {
+
+                                                            required property int modelData
+
+                                                            ui: host
+
+                                                            text: modelData + "px"
+
+                                                            selected: fontStudio.specimenSize === modelData
+
+                                                            onClicked: fontStudio.specimenSize = modelData
+
+                                                        }
+
+                                                    }
+
+
+
+                                                    SettingsKit_UI.SChip {
+
+                                                        ui: host
+
+                                                        text: "B"
+
+                                                        selected: fontStudio.specimenBold
+
+                                                        onClicked: fontStudio.specimenBold = !fontStudio.specimenBold
+
+                                                    }
+
+
+
+                                                    SettingsKit_UI.SChip {
+
+                                                        ui: host
+
+                                                        text: "AA"
+
+                                                        selected: fontStudio.specimenUpper
+
+                                                        onClicked: fontStudio.specimenUpper = !fontStudio.specimenUpper
+
+                                                    }
+
+                                                }
+
+
+
+                                                Rectangle {
+
+                                                    Layout.fillWidth: true
+
+                                                    Layout.preferredHeight: Math.max(116, specimenEdit.implicitHeight + 36)
+
+                                                    radius: host.r(10)
+
+                                                    color: host.isDark ? Qt.rgba(0.04, 0.05, 0.07, 0.92) : host.glass(host.cSurface, 0.92)
+
+                                                    border.width: 1
+
+                                                    border.color: specimenEdit.activeFocus ? host.accent : host.glass(host.cText, 0.12)
+
+
+
+                                                    TextEdit {
+
+                                                        id: specimenEdit
+
+                                                        width: parent.width - 28
+
+                                                        anchors.centerIn: parent
+
+                                                        text: appFlick.specimenSamples[0].text
+
+                                                        textFormat: TextEdit.PlainText
+
+                                                        renderType: Text.QtRendering
+
+                                                        wrapMode: TextEdit.Wrap
+
+                                                        horizontalAlignment: TextEdit.AlignHCenter
+
+                                                        selectByMouse: true
+
+                                                        color: host.cText
+
+                                                        selectionColor: Qt.alpha(host.accent, 0.35)
+
+                                                        font.family: fontStudio.previewFamily
+
+                                                        font.pixelSize: fontStudio.specimenSize
+
+                                                        font.bold: fontStudio.specimenBold
+
+                                                        font.capitalization: fontStudio.specimenUpper ? Font.AllUppercase : Font.MixedCase
+
+                                                    }
+
+                                                }
+
+
+
+                                                Text {
+
+                                                    Layout.fillWidth: true
+
+                                                    text: "Editable specimen — click text to type your own preview"
+
+                                                    textFormat: Text.PlainText
+
+                                                    renderType: Text.QtRendering
+
+                                                    color: host.cTextDim
+
+                                                    font.family: host.fontUi
+
+                                                    font.pixelSize: 10
+
+                                                }
+
+                                            }
 
                                         }
 
                                     }
-
-                                    SettingsKit_UI.SField { ui: host; placeholder: "Any installed font family, then Enter"; onAccepted: (v) => { if (v.trim() !== "") host.fontOverride = v.trim() } }
 
 
 

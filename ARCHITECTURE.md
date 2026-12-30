@@ -213,11 +213,16 @@ quickshell/.config/quickshell/styles/
 │   └── README.md
 ├── system/ .. lite/                 # 12 базовых Style Packs (order: 1..12)
 └── pixel/                           # Эталонный Concept Pack: Pixel OS (order: 13)
-    ├── style.json                   # extends="nothing", layout.bar.edge="right", addons[], lockscreen
+    ├── style.json                   # extends="nothing", isolation="strict", layout.bar.edge="top", 4 overrides, addons[], lockscreen
+    ├── overrides/                   # Активны только перечисленные в style.json: Bar, ControlCenter, Network, Wallpaper
+    │   ├── Bar/                     # (также в папке лежат WIP-копии остальных модулей — неактивны в strict без записи в style.json)
+    │   ├── ControlCenter/
+    │   ├── Network/
+    │   └── Wallpaper/
     ├── addons/
-    │   └── PixelStatusRibbon.qml    # Кастомный 8-bit CRT HUD (только в стиле pixel)
+    │   └── PixelStatusRibbon.qml    # Кастомный 8-bit CRT HUD (в style.json сейчас enabled: false)
     └── lockscreen/
-        └── PixelLock_UI.qml         # Эксклюзивный 8-bit CRT LockScreen (onlyForStyle: true)
+        └── PixelLock_UI.qml         # Эксклюзивный 8-bit CRT LockScreen (onlyForStyle: true; 144 FPS GPU-ротация divider, VSync FrameAnimation костра/искр, GPU-кэш Canvas, монолитный левый утёс)
 ```
 
 #### Как работает каждый слой
@@ -226,17 +231,18 @@ quickshell/.config/quickshell/styles/
    - Сканирует `~/.config/quickshell/styles/*/style.json` за **< 5 мс** (13 паков) без спавна Python; `--resolve-style-pack <id>` резолвит один конкретный пак за ~1–2 мс.
    - Игнорирует папки, начинающиеся с `_` (например `_template`) и `.`.
    - Проверяет валидность `id` (`^[a-z0-9][a-z0-9_-]{0,47}$`) и безопасность всех путей через `fs::canonical` (**жёстко запрещены `..`, `\`, абсолютные пути и выход за пределы папки пака**).
-   - Собирает `overrides` (автообнаружение `overrides/<Slot>.qml` и `overrides/<Slot>/<Slot>.qml` + явные пути), `isolation` (`"strict"` | `"inherit"`), `enabledSlots[]`, `disabledSlots[]` (принудительно фильтрует защищённые `"Settings"`, `"LockScreen"`, `"Power"`), `addons[]` (`mode: persistent|onDemand`, `defaultOpen`, `enabled`, `url`), `lockscreen.exclusive[]`, `assetsUrl` (`assets/`), сохраняет `order` и сортирует по `(order, id)`.
+   - Собирает `overrides`: если в `style.json` явно задан объект `"overrides"` **или** `"isolation": "strict"`, **`style.json` — единственный источник правды** (файлы в `overrides/` на диске не автоподхватываются). Автообнаружение `overrides/<Slot>.qml` и `overrides/<Slot>/<Slot>.qml` включается только для паков без явного `"overrides"` и не в режиме `strict`.
+   - Также собирает `isolation` (`"strict"` | `"inherit"`), `enabledSlots[]`, `disabledSlots[]` (принудительно фильтрует защищённые `"Settings"`, `"LockScreen"`, `"Power"`), `addons[]` (`mode: persistent|onDemand`, `defaultOpen`, `enabled`, `url`), `lockscreen.exclusive[]`, `assetsUrl` (`assets/`), сохраняет `order` и сортирует по `(order, id)`.
 2. **Единый источник правды (`theme/Theme.qml`):**
    - `_stylePresets` оставлен только как минимальный аварийный fallback (`system`). Все 13 базовых стилей (`system`..`lite` + `pixel`) и пользовательские паки загружаются из `styles/` в `Theme.allStylePresets` (с заменой при совпадении `id`, без дублей). Доступ к пресету из всех модулей (включая standalone-окна) идёт через реактивный `Theme.presetFor(presetId)` (гарантированный non-null fallback и обычный JS `{}` вместо `Object.create(null)` для Qt 6 `QVariant`).
    - Рекурсивное наследование `"extends"` работает **между любыми файловыми паками** (глубина до 8, защита от циклов, глубокое слияние `layout`).
    - Режим изоляции (`Theme.isSlotEnabled(slotName)`):
-     - **`"isolation": "strict"`** (включён в `pixel`): монтируются **только** слоты из `overrides/`, белого списка `enabledSlots[]`, `addons[]` и защищённые слоты (`Settings`, `LockScreen`, `Power`); все остальные модули размонтируются (`active: false`, `source: ""`, `0%` CPU/RAM), а IPC-вызовы отключённых слотов чисто игнорируются.
+     - **`"isolation": "strict"`** (включён в `pixel`): монтируются **только** слоты из `overrides` в `style.json`, белого списка `enabledSlots[]`, `addons[]` и защищённые слоты (`Settings`, `LockScreen`, `Power`); все остальные модули размонтируются (`active: false`, `source: ""`, `0%` CPU/RAM). Проверки `Theme.isSlotEnabled(...)` стоят как в `IpcHandler` и `Connections` внутри `shell.qml`, так и в сервисах (`SystemState`, `StudentService`, `EditorService`, `StudioRouter`), чтобы отключённые слоты не залипали во внутренних флагах. *(Закрытие уже открытых слотов всегда разрешено.)*
      - **`"isolation": "inherit"`** (по умолчанию для 12 базовых стилей): активны все слоты, кроме перечисленных в `disabledSlots[]`.
    - Публичный API Concept Packs:
      - `stylePacksLoaded`, `stylePackChanged()`, `reloadStylePacks()`
      - `styleProp(path, fallback)`, `stylePropFor(moduleId, path, fallback)`, `styleOverrideUrl(slotName)`
-     - `isSlotDisabled(slotName)` *(всегда `false` для `"Settings"`)*, `activeStyleDisabled`, `activeStyleOverrides`, `activeStyleAddons`, `activeStyleAssetsUrl`
+     - `isSlotEnabled(slotName)` / `isSlotDisabled(slotName)` *(защищённые `"Settings"`, `"LockScreen"`, `"Power"` всегда включены)*, `activeStyleIsolation`, `activeStyleEnabledSlots`, `activeStyleDisabledSlots`, `activeStyleDisabled`, `activeStyleOverrides`, `activeStyleAddons`, `activeStyleAssetsUrl`
      - `styleSlotErrors`, `reportStyleError(key, msg)`, `clearStyleError(key)` — ошибки загрузки видны прямо в Settings
      - `availableLockStyles`, `isBuiltinLockStyle(lockId)`, `resolveLockScreenUrl(lockId, styleId)`, `defaultLockStyleFor(styleId)`
      - `requestAddonAction(action, addonId, method, arg)` и `activeAddonStates` (мост Settings ↔ `StyleAddonsHost_UX`).
@@ -263,9 +269,9 @@ quickshell/.config/quickshell/styles/
    ```
    *(Папки с префиксом `_` или `.` сканер пропускает.)*
 2. **Отредактируй `styles/myconcept/style.json`:**
-   - Задай `id`, `order`, `name`, `sub`, `extends` (любой из 13 существующих паков), палитру `dark`/`light`, `layout`, опционально `disabled: ["ShortcutsDock"]`, `addons[]`, `lockscreen`.
+   - Задай `id`, `order`, `name`, `sub`, `extends` (любой из 13 существующих паков), палитру `dark`/`light`, `layout`, опционально `isolation` (`"strict"` / `"inherit"`), `enabledSlots[]`, `disabledSlots[]`, `overrides{}`, `addons[]`, `lockscreen`.
 3. *(Опционально)* **Добавь `overrides/<Slot>.qml`, `addons/<Addon>.qml`, `lockscreen/<Lock>.qml` или `assets/`:**
-   - Не добавляй `IpcHandler` внутрь файлов стиля.
+   - При копировании модуля из `components/` в `styles/<id>/overrides/<Slot>/` обнови относительные `import` (4 уровня `../../../../theme`, `../../../../services`, `../../../../components/Shared`, `../../../../components/Settings`), пути `Qt.resolvedUrl(...)` к `scripts/`, убери `IpcHandler`, добавь `qmldir` и явно зарегистрируй точку входа в `style.json` → `"overrides"` (подробный чеклист — в `styles/_template/README.md`).
    - Для хоткея на аддон в `hyprland.lua`: `hl.bind(mainMod .. " + Alt + P", hl.dsp.exec_cmd("quickshell ipc call style toggle <addonId>"))`.
 4. **Проверь и примени без перезапуска Quickshell:**
    ```bash

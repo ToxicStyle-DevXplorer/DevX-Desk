@@ -8,7 +8,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import "../../../../services"
-import "../Settings"
+import "../../../../components/Settings"
 
 Item {
     id: card

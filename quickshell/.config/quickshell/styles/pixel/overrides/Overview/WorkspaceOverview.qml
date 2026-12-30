@@ -23,11 +23,7 @@ PanelWindow {
     WlrLayershell.exclusionMode: ExclusionMode.Ignore
     anchors { top: true; bottom: true; left: true; right: true }
 
-    IpcHandler {
-        target: "overview"
-        function reloadStyle() { uiCfgFile.reload() }
-        function toggle() { SystemState.overviewOpen = !SystemState.overviewOpen }
-    }
+    // IpcHandler (target: "overview") убран — IPC должен жить в shell.qml / синглтонах, не внутри overrides/
 
     // =====================================================================
     // ===  ДВИЖОК СТИЛЯ И АНИМАЦИЙ (синхронизируется с Settings devx-ui.json)
@@ -35,7 +31,7 @@ PanelWindow {
     readonly property string homeDir: Quickshell.env("HOME") || ""
     readonly property string uiCfgPath: homeDir + "/.config/quickshell/devx-ui.json"
     readonly property string helperBin: decodeURIComponent(
-        Qt.resolvedUrl("../../scripts/overview_helper").toString().replace(/^file:\/\//, "")
+        Qt.resolvedUrl("../../../../scripts/overview_helper").toString().replace(/^file:\/\//, "")
     )
     readonly property string fontMono: "JetBrainsMono Nerd Font"
     readonly property var emptyList: []
