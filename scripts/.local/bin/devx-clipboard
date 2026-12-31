@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+QS_DIR="${HOME}/.config/quickshell"
+DEFAULT_TARGET="${QS_DIR}/components/Clipboard/ClipboardHistory.qml"
+
+resolve_target() {
+    python3 - "${QS_DIR}" "${DEFAULT_TARGET}" <<'PY'
+import json
+import os
+import re
+import sys
+
+qs_dir = os.path.realpath(sys.argv[1])
+default_target = sys.argv[2]
+
+def main() -> str:
+    ui_cfg_path = os.path.join(qs_dir, "devx-ui.json")
+    try:
+        with open(ui_cfg_path, "r", encoding="utf-8") as f:
+            ui_cfg = json.load(f)
+    except Exception:
+        return default_target
+
+    if not isinstance(ui_cfg, dict):
+        return default_target
+    style = ui_cfg.get("stylePreset")
+    if not isinstance(style, str) or not re.fullmatch(r"[A-Za-z0-9_-]+", style):
+        return default_target
+
+    style_dir = os.path.realpath(os.path.join(qs_dir, "styles", style))
+    styles_root = os.path.realpath(os.path.join(qs_dir, "styles"))
+    if os.path.commonpath([styles_root, style_dir]) != styles_root:
+        return default_target
+
+    manifest_path = os.path.join(style_dir, "style.json")
+    try:
+        with open(manifest_path, "r", encoding="utf-8") as f:
+            manifest = json.load(f)
+    except Exception:
+        return default_target
+
+    if not isinstance(manifest, dict):
+        return default_target
+    overrides = manifest.get("overrides")
+    if not isinstance(overrides, dict):
+        return default_target
+
+    rel = overrides.get("Clipboard")
+    if not isinstance(rel, str) or not rel.strip():
+        return default_target
+
+    if os.path.isabs(rel):
+        return default_target
+
+    parts = rel.replace("\\", "/").split("/")
+    if any(p in ("", ".", "..") for p in parts):
+        return default_target
+
+    candidate = os.path.realpath(os.path.join(style_dir, *parts))
+    if os.path.commonpath([style_dir, candidate]) != style_dir:
+        return default_target
+
+    if os.path.isfile(candidate):
+        return candidate
+    return default_target
+
+print(main())
+PY
+}
+
+TARGET="$(resolve_target)"
+
+if [[ "${1:-}" == "--print-path" ]]; then
+    printf '%s\n' "${TARGET}"
+    exit 0
+fi
+
+exec quickshell -p "${TARGET}"

@@ -173,7 +173,7 @@ hl.bind(mainMod .. " + X",         hl.dsp.exec_cmd("quickshell ipc call medialab
 hl.bind(mainMod .. " + SHIFT + X", hl.dsp.exec_cmd("quickshell ipc call network toggle"))                   -- Сеть: Wi-Fi, QR, VPN, USB (также через Super + B)
 hl.bind(mainMod .. " + C",         hl.dsp.window.close())                                                   -- Закрыть окно
 hl.bind(mainMod .. " + SHIFT + C", hl.dsp.exec_cmd("quickshell ipc call screentools toggle"))               -- ScreenTools (пипетка, линейка, OCR)
-hl.bind(mainMod .. " + V",         hl.dsp.exec_cmd("quickshell -p " .. home .. "/.config/quickshell/components/Clipboard/ClipboardHistory.qml")) -- Буфер обмена
+hl.bind(mainMod .. " + V",         hl.dsp.exec_cmd(home .. "/.local/bin/devx-clipboard")) -- Буфер обмена (style-aware)
 hl.bind(mainMod .. " + SHIFT + V", hl.dsp.window.float({ action = "toggle" }))                              -- Float toggle
 hl.bind(mainMod .. " + B",         hl.dsp.exec_cmd("quickshell ipc call blueteeth toggle"))                 -- Blueteeth
 hl.bind(mainMod .. " + ALT + B",   hl.dsp.exec_cmd("quickshell ipc call studio toggleDock"))                -- Studio Dock

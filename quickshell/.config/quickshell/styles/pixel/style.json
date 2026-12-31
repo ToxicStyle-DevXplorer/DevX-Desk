@@ -82,6 +82,8 @@
     "Wallpaper": "overrides/Wallpaper/WallpaperPicker.qml",
     "Dashboard": "overrides/Telemetry/Dashboard.qml",
     "FileManager": "overrides/FileManager/FileManager.qml",
-    "CodeEditor": "overrides/CodeEditor/CodeEditorOverlay.qml"
+    "CodeEditor": "overrides/CodeEditor/CodeEditorOverlay.qml",
+    "Clipboard": "overrides/Clipboard/ClipboardHistory.qml",
+    "Overview": "overrides/Overview/WorkspaceOverview.qml"
   }
 }

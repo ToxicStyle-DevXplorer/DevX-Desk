@@ -4,429 +4,29 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
-import "../../../../theme"
 
 ShellRoot {
     id: root
 
-    // =====================================================================
-    // === ДВИЖОК СТИЛЯ И АНИМАЦИЙ (синхронизируется с devx-ui.json)
-    // =====================================================================
-    readonly property string uiCfgPath: (Quickshell.env("HOME") || "") + "/.config/quickshell/devx-ui.json"
+    // Standalone Runeforge Clipboard — NO Theme singleton import!
+    readonly property string fontPixel: "Silkscreen"
     readonly property string fontMono: "JetBrainsMono Nerd Font"
-    readonly property var hotkeyHints: ["←→ scrub", "↵ copy", "ctrl+↵ png", "alt+t/m ocr", "alt+p pin", "del ripple", "alt+v mode", "esc close"]
-    readonly property var viewModeList: ["timeline", "dopesheet", "mediabin"]
+    readonly property string homeDir: Quickshell.env("HOME") || ""
+    readonly property string clipDir: homeDir + "/.local/share/quickshell/clipboard"
+    readonly property string compDir: homeDir + "/.config/quickshell/components/Clipboard"
+    readonly property string daemonBin: compDir + "/clip_daemon"
+    readonly property string ocrBin: compDir + "/ocr_helper"
+    readonly property string statePath: clipDir + "/pixel_clipboard_state.json"
 
-    property string stylePreset: "oneui"
-    property string colorMode: "dark"
-    property int autoDarkFrom: 19
-    property int autoDarkTo: 7
-    property string accentMode: "preset"
-    property color customAccent: "#3e91ff"
-    property bool dynamicColor: false
-    property real radiusOverride: -1
-    property real opacityOverride: -1
-    property real fontScale: 1.0
-    property string density: "normal"
-    property string iconStyle: "preset"
-    property string selStyle: "preset"
-    property string fontOverride: ""
-    property real winScale: 1.0
-    property bool solidSurfaces: false
+    readonly property var hotkeyHints: ["←→ scrub", "↵ copy", "ctrl+↵ png", "alt+p pin", "del ripple", "esc close"]
+    readonly property var viewModeList: ["timeline", "dopesheet", "skillweb"]
 
-    property string animProfile: "auto"
-    property real animSpeed: 1.0
-    property real overshootMul: 1.0
-    property bool reduceMotion: false
-    property bool animWindow: true
-    property bool animTabs: true
-    property bool animHover: true
-    property string tabAnimOverride: "auto"
-    property bool perfMode: false
-
-    readonly property int nowHour: new Date().getHours()
-    property bool animShown: false
-    property real viewReveal: 1.0
-    property int tabDir: 1
-
-    // Системная палитра (из matugen colors.json для пресета "system")
-    property color sysBgBase: "#11131A"
-    property color sysBgCard: "#181B24"
-    property color sysBgElevated: "#222634"
-    property color sysAccent: "#CBA6F7"
-    property color sysSecondary: "#89B4FA"
-    property color sysText: "#CDD6F4"
-    property color sysSubtext: "#9399B2"
-    property color sysBorder: "#2E3244"
-
-    readonly property var uiCfgKeys: [
-        "stylePreset", "colorMode", "autoDarkFrom", "autoDarkTo", "accentMode", "customAccent", "dynamicColor",
-        "radiusOverride", "opacityOverride", "fontScale", "density", "iconStyle", "selStyle",
-        "fontOverride", "winScale", "solidSurfaces",
-        "animProfile", "animSpeed", "overshootMul", "reduceMotion", "animWindow", "animTabs", "animHover", "tabAnimOverride", "perfMode"
-    ]
-
-    // Standalone-безопасный загрузчик Style Packs (в `quickshell -p components/Clipboard/...`
-    // относительный `import "../../../../theme"` попадает в qrc:/qs-blackhole, поэтому читаем паки напрямую из settings_helper)
-    readonly property var _fallbackPreset: ({
-        id: "system", name: "DevX System", accent: "", r: 0.48, op: 0.95, card: 1.0, font: "sans-serif",
-        icon: "manga", sel: "manga", sw: "manga", anim: "manga", border: 1, title: 24, dyn: false,
-        dark:  { bg: "#0f1014", surface: "#17181e", text: "#f2f2f5", dim: "#8e8e9a" },
-        light: { bg: "#f6f4ef", surface: "#fcfbf9", text: "#18181b", dim: "#686873" }
-    })
-    property var stylePresetMap: ({ "system": _fallbackPreset })
-
-    Process {
-        id: stylePacksProc
-        command: [(Quickshell.env("HOME") || "") + "/.config/quickshell/scripts/settings_helper", "--scan-styles"]
-        running: true
-        stdout: StdioCollector {
-            onStreamFinished: {
-                try {
-                    const arr = JSON.parse((text || "").trim() || "[]");
-                    if (Array.isArray(arr) && arr.length > 0) {
-                        const m = {};
-                        for (let i = 0; i < arr.length; i++) {
-                            const p = arr[i];
-                            if (p && p.id) m[p.id] = p;
-                        }
-                        if (!m["system"]) m["system"] = root._fallbackPreset;
-                        root.stylePresetMap = m;
-                    }
-                } catch (e) {}
-            }
-        }
-    }
-
-    readonly property var animProfileMap: ({
-        "oneui":   { id: "oneui",   mul: 1.0,  std: Easing.OutCubic, emph: Easing.OutBack,  ov: 1.15, tab: "slideUp", openScale: 0.92, openY: 0 },
-        "m3":      { id: "m3",      mul: 1.15, std: Easing.OutExpo,  emph: Easing.OutBack,  ov: 1.7,  tab: "slideX",  openScale: 0.86, openY: 0 },
-        "coloros": { id: "coloros", mul: 1.2,  std: Easing.OutQuint, emph: Easing.OutBack,  ov: 0.9,  tab: "zoom",    openScale: 0.88, openY: 0 },
-        "hyperos": { id: "hyperos", mul: 0.95, std: Easing.OutExpo,  emph: Easing.OutBack,  ov: 1.0,  tab: "slideUp", openScale: 0.90, openY: 0 },
-        "ios":     { id: "ios",     mul: 1.1,  std: Easing.OutQuart, emph: Easing.OutBack,  ov: 1.3,  tab: "slideX",  openScale: 0.96, openY: 40 },
-        "fluent":  { id: "fluent",  mul: 0.8,  std: Easing.OutQuart, emph: Easing.OutCubic, ov: 0.0,  tab: "slideUp", openScale: 0.98, openY: 24 },
-        "macos":   { id: "macos",   mul: 1.0,  std: Easing.OutCubic, emph: Easing.OutBack,  ov: 0.6,  tab: "fade",    openScale: 0.97, openY: 0 },
-        "gnome":   { id: "gnome",   mul: 0.9,  std: Easing.OutCubic, emph: Easing.OutCubic, ov: 0.0,  tab: "slideX",  openScale: 0.95, openY: 0 },
-        "kde":     { id: "kde",     mul: 0.85, std: Easing.OutQuad,  emph: Easing.OutQuad,  ov: 0.0,  tab: "fade",    openScale: 0.96, openY: 0 },
-        "playful": { id: "playful", mul: 1.3,  std: Easing.OutBack,  emph: Easing.OutBack,  ov: 2.4,  tab: "zoom",    openScale: 0.70, openY: 0 },
-        "minimal": { id: "minimal", mul: 0.6,  std: Easing.OutQuad,  emph: Easing.OutQuad,  ov: 0.0,  tab: "fade",    openScale: 1.0,  openY: 0 },
-        "off":     { id: "off",     mul: 0.0,  std: Easing.Linear,   emph: Easing.Linear,   ov: 0.0,  tab: "none",    openScale: 1.0,  openY: 0 }
-    })
-
-    readonly property var sty: stylePresetMap[stylePreset] || stylePresetMap["system"] || _fallbackPreset
-    readonly property string _motKey: reduceMotion ? "minimal" : (animProfile === "auto" ? sty.anim : animProfile)
-    readonly property var mot: animProfileMap[_motKey] || animProfileMap["oneui"]
-    readonly property bool isDark: colorMode === "dark" || (colorMode === "auto" && inRange(nowHour, autoDarkFrom, autoDarkTo))
-    readonly property color baseAccent: (accentMode === "system" || (accentMode === "preset" && sty.id === "system")) ? sysAccent
-                                       : (accentMode === "custom" ? customAccent : sty.accent)
-    readonly property color accent: {
-        const c = baseAccent;
-        const h = Math.max(0, c.hslHue), s = c.hslSaturation, l = c.hslLightness;
-        if (dynamicColor) return Qt.hsla(h, Math.min(s, 0.75), isDark ? 0.78 : 0.40, 1);
-        if (!isDark && l > 0.48) return Qt.hsla(h, Math.min(0.85, Math.max(s, 0.50)), 0.40, 1.0);
-        if (sty.id === "system" && accentMode !== "custom") return c;
-        if (isDark && l < 0.35) return Qt.hsla(h, s, 0.58, 1);
-        return c;
-    }
-    readonly property var pal: {
-        if (dynamicColor) {
-            const h = Math.max(0, baseAccent.hslHue);
-            return isDark
-                ? { bg: Qt.hsla(h, 0.20, 0.075, 1), surface: Qt.hsla(h, 0.22, 0.15, 1), text: Qt.hsla(h, 0.25, 0.93, 1), dim: Qt.hsla(h, 0.12, 0.72, 1) }
-                : { bg: Qt.hsla(h, 0.45, 0.965, 1), surface: Qt.hsla(h, 0.40, 0.905, 1), text: Qt.hsla(h, 0.30, 0.11, 1), dim: Qt.hsla(h, 0.12, 0.38, 1) };
-        }
-        if (sty.id === "system" && isDark) return { bg: sysBgBase, surface: sysBgCard, text: sysText, dim: sysSubtext };
-        return isDark ? (sty.dark || { bg: "#0f1014", surface: "#17181e", text: "#f2f2f5", dim: "#8e8e9a" })
-                      : (sty.light || { bg: "#f6f4ef", surface: "#fcfbf9", text: "#18181b", dim: "#686873" });
-    }
-
-    readonly property color cBgBase: pal.bg
-    readonly property color cBgCard: pal.surface
-    readonly property color cBgElevated: Qt.lighter(pal.surface, isDark ? 1.18 : 0.96)
-    readonly property color cAccent: accent
-    readonly property color cSecondary: sty.id === "system" ? sysSecondary : "#38BDF8"
-    readonly property color cText: pal.text
-    readonly property color cSubtext: pal.dim
-    readonly property color cBorder: Qt.alpha(pal.text, 0.14)
-    readonly property color cOnAccent: onColor(accent)
-    readonly property color cDanger: "#ef4444"
-    readonly property color cGold: "#F59E0B"
-    readonly property color cCyan: "#00F0FF"
-    readonly property color cCrimson: "#FF0055"
-
-    // Cached alpha colors shared across all 6 QML files (zero Qt.alpha calls in delegates!)
-    readonly property color cBackdrop: Qt.alpha(cBgBase, solid ? 0.96 : 0.88)
-    readonly property color cDeckBg: Qt.alpha(cBgBase, solid ? 0.98 : 0.90)
-    readonly property color cPanelBg95: Qt.alpha(cBgCard, 0.95)
-    readonly property color cPanelBg94: Qt.alpha(cBgCard, 0.94)
-    readonly property color cPanelBg92: Qt.alpha(cBgCard, 0.92)
-    readonly property color cPanelBg90: Qt.alpha(cBgCard, 0.90)
-    readonly property color cPanelBg85: Qt.alpha(cBgCard, 0.85)
-    readonly property color cBase95: Qt.alpha(cBgBase, 0.95)
-    readonly property color cBase88: Qt.alpha(cBgBase, 0.88)
-    readonly property color cBase85: Qt.alpha(cBgBase, 0.85)
-    readonly property color cBase82: Qt.alpha(cBgBase, 0.82)
-    readonly property color cBase78: Qt.alpha(cBgBase, 0.78)
-    readonly property color cBase72: Qt.alpha(cBgBase, 0.72)
-    readonly property color cElev98: Qt.alpha(cBgElevated, 0.98)
-    readonly property color cElev96: Qt.alpha(cBgElevated, 0.96)
-    readonly property color cHover06: Qt.alpha(cText, 0.06)
-    readonly property color cHover08: Qt.alpha(cText, 0.08)
-    readonly property color cHover10: Qt.alpha(cText, 0.10)
-    readonly property color cHover12: Qt.alpha(cText, 0.12)
-    readonly property color cAccent14: Qt.alpha(cAccent, 0.14)
-    readonly property color cAccent16: Qt.alpha(cAccent, 0.16)
-    readonly property color cAccent18: Qt.alpha(cAccent, 0.18)
-    readonly property color cAccent22: Qt.alpha(cAccent, 0.22)
-    readonly property color cAccent25: Qt.alpha(cAccent, 0.25)
-    readonly property color cAccent35: Qt.alpha(cAccent, 0.35)
-    readonly property color cAccent40: Qt.alpha(cAccent, 0.40)
-    readonly property color cAccent70: Qt.alpha(cAccent, 0.70)
-    readonly property color cSec18: Qt.alpha(cSecondary, 0.18)
-    readonly property color cSec22: Qt.alpha(cSecondary, 0.22)
-    readonly property color cSec55: Qt.alpha(cSecondary, 0.55)
-    readonly property color cGold22: Qt.alpha(cGold, 0.22)
-    readonly property color cGold25: Qt.alpha(cGold, 0.25)
-    readonly property color cDanger22: Qt.alpha(cDanger, 0.22)
-    readonly property color cCyan75: Qt.alpha(cCyan, 0.75)
-    readonly property color cCrimson75: Qt.alpha(cCrimson, 0.75)
-    readonly property color cCyan25: Qt.alpha(cCyan, 0.25)
-    readonly property color cBorder60: Qt.alpha(cBorder, 0.60)
-    readonly property color cBorder65: Qt.alpha(cBorder, 0.65)
-    readonly property color cText02: Qt.alpha(cText, 0.02)
-    readonly property color cText07: Qt.alpha(cText, 0.07)
-    readonly property color cText16: Qt.alpha(cText, 0.16)
-    readonly property color cText35: Qt.alpha(cText, 0.35)
-
-    // Cached radii & font sizes
-    readonly property int rad4: r(4)
-    readonly property int rad6: r(6)
-    readonly property int rad7: r(7)
-    readonly property int rad8: r(8)
-    readonly property int rad10: r(10)
-    readonly property int rad11: r(11)
-    readonly property int rad12: r(12)
-    readonly property int rad14: r(14)
-    readonly property int rad16: r(16)
-    readonly property int rad20: r(20)
-    readonly property int rad24: r(24)
-    readonly property int fs8: fs(8)
-    readonly property int fs9: fs(9)
-    readonly property int fs10: fs(10)
-    readonly property int fs11: fs(11)
-    readonly property int fs12: fs(12)
-    readonly property int fs13: fs(13)
-
-    readonly property real rMul: radiusOverride >= 0 ? radiusOverride : sty.r
-    readonly property string fontUi: fontOverride !== "" ? fontOverride : sty.font
-    readonly property bool solid: solidSurfaces || perfMode
-    readonly property real panelAlpha: solid ? 1.0 : (opacityOverride >= 0 ? opacityOverride : sty.op)
-    readonly property real densK: density === "compact" ? 0.86 : (density === "comfy" ? 1.14 : 1.0)
-    readonly property string selKind: selStyle !== "preset" ? selStyle : sty.sel
-    readonly property int cardBorderW: sty.border
-
-    readonly property real durMul: mot.mul * animSpeed * (perfMode ? 0.6 : 1.0)
-    readonly property int easeStd: mot.std
-    readonly property int easeEmph: perfMode ? mot.std : mot.emph
-    readonly property real overshoot: mot.ov * overshootMul
-    readonly property string tabAnim: (!animTabs || durMul === 0) ? "none" : (tabAnimOverride !== "auto" ? tabAnimOverride : mot.tab)
-    readonly property bool hoverFx: animHover && !perfMode && durMul > 0
-    readonly property bool fxHeavy: !perfMode && !reduceMotion && durMul > 0
-
-    function inRange(h: int, from: int, to: int): bool {
-        if (from === to) return false;
-        return from < to ? (h >= from && h < to) : (h >= from || h < to);
-    }
-    function onColor(c: color): color {
-        return (0.299 * c.r + 0.587 * c.g + 0.114 * c.b) > 0.56 ? "#101114" : "#ffffff";
-    }
-    function r(n: real): int { return Math.max(0, Math.round(n * rMul)); }
-    function fs(n: real): int { return Math.max(8, Math.round(n * fontScale)); }
-    function dur(ms: int): int { return perfMode ? 0 : Math.round(ms * durMul); }
-    function applyUiCfg(d: var): void {
-        if (!d) return;
-        const ov = (d.componentOverrides && d.componentOverrides["clipboard"] && d.componentOverrides["clipboard"].enabled === true)
-            ? d.componentOverrides["clipboard"] : null;
-        for (let i = 0; i < uiCfgKeys.length; i++) {
-            const k = uiCfgKeys[i];
-            const v = (ov && ov[k] !== undefined && ov[k] !== null) ? ov[k] : d[k];
-            if (v !== undefined && v !== null && root[k] !== v) root[k] = v;
-        }
-    }
-
-    Connections {
-        target: typeof Theme !== "undefined" ? Theme : null
-        ignoreUnknownSignals: true
-        function onComponentOverrideChanged(id: string): void {
-            if (typeof Theme !== "undefined" && (id === "" || id === "clipboard") && Theme._rawUiCfg && Object.keys(Theme._rawUiCfg).length > 0) {
-                root.applyUiCfg(Theme._rawUiCfg);
-            }
-        }
-    }
-    function pad2(n: int): string {
-        const v = Math.max(0, Math.floor(n));
-        return v < 10 ? "0" + v : "" + v;
-    }
-
-    // =====================================================================
-    // === NLE MOTION ENGINE
-    // =====================================================================
-    property int navDir: 1
-    property int prevSelectedIndex: 0
-    property real whipProgress: 1.0
-    property real snapPulse: 1.0
-    property real wipeProgress: 1.0
-
-    property real eqEnergy: 0.0
-    property int eqSeed: 0
-    property real velocityStretch: 0.0
-    property real razorSliceProgress: 0.0
-    property real chromaticSplit: 0.0
-    property real impactFlash: 0.0
-    property real ocrScanPos: 0.0
-    property real ocrCompleteDiamond: 0.0
-    property real keyframeDropScale: 1.0
-    property real keyframeDropY: 0.0
-    property string keyframeDropId: ""
-    property string deletingItemId: ""
-    property real deleteCollapseProgress: 0.0
-    property bool exporting: false
-    property real exportSlamProgress: 0.0
-    property string lastHotkey: ""
-
-    NumberAnimation { id: whipCutAnim; target: root; property: "whipProgress"; from: 0.0; to: 1.0; duration: 135; easing.type: Easing.OutExpo }
-
-    SequentialAnimation {
-        id: microChromaAnim
-        NumberAnimation { target: root; property: "chromaticSplit"; from: 0.0; to: 2.4; duration: 24; easing.type: Easing.OutQuad }
-        NumberAnimation { target: root; property: "chromaticSplit"; to: 0.0; duration: 70; easing.type: Easing.OutExpo }
-    }
-
-    NumberAnimation { id: snapPulseAnim; target: root; property: "snapPulse"; from: 1.28; to: 1.0; duration: 190; easing.type: Easing.OutBack; easing.overshoot: 1.6 }
-    NumberAnimation { id: linearWipeAnim; target: root; property: "wipeProgress"; from: 0.0; to: 1.0; duration: 185; easing.type: Easing.OutExpo }
-    NumberAnimation { id: viewRevealAnim; target: root; property: "viewReveal"; from: 0.0; to: 1.0; duration: root.dur(240); easing.type: root.easeStd }
-    NumberAnimation { id: eqDecayAnim; target: root; property: "eqEnergy"; from: 1.0; to: 0.0; duration: 260; easing.type: Easing.OutQuad }
-    NumberAnimation { id: velocityDecayAnim; target: root; property: "velocityStretch"; to: 0.0; duration: 200; easing.type: Easing.OutBack; easing.overshoot: 1.2 }
-
-    ParallelAnimation {
-        id: razorSliceAnim
-        NumberAnimation { target: root; property: "razorSliceProgress"; from: 0.0; to: 1.0; duration: 180; easing.type: Easing.OutExpo }
-        SequentialAnimation {
-            NumberAnimation { target: root; property: "chromaticSplit"; from: 0.0; to: 3.5; duration: 30; easing.type: Easing.OutQuad }
-            NumberAnimation { target: root; property: "chromaticSplit"; to: 0.0; duration: 75; easing.type: Easing.OutExpo }
-        }
-    }
-
-    SequentialAnimation {
-        id: ocrScannerLoop
-        running: root.ocrRunning && root.fxHeavy
-        loops: Animation.Infinite
-        NumberAnimation { target: root; property: "ocrScanPos"; from: 0.0; to: 1.0; duration: 850; easing.type: Easing.InOutSine }
-        NumberAnimation { target: root; property: "ocrScanPos"; from: 1.0; to: 0.0; duration: 850; easing.type: Easing.InOutSine }
-    }
-
-    NumberAnimation { id: ocrDiamondDropAnim; target: root; property: "ocrCompleteDiamond"; from: 1.8; to: 1.0; duration: 280; easing.type: Easing.OutBack; easing.overshoot: 1.8 }
-
-    ParallelAnimation {
-        id: keyframeDropAnim
-        NumberAnimation { target: root; property: "keyframeDropScale"; from: 1.7; to: 1.0; duration: 260; easing.type: Easing.OutBack; easing.overshoot: 1.9 }
-        NumberAnimation { target: root; property: "keyframeDropY"; from: -16; to: 0; duration: 260; easing.type: Easing.OutBack; easing.overshoot: 1.6 }
-    }
-
-    SequentialAnimation {
-        id: rippleDeleteAnim
-        property string targetId: ""
-        NumberAnimation { target: root; property: "deleteCollapseProgress"; from: 0.0; to: 1.0; duration: 165; easing.type: Easing.OutExpo }
-        ScriptAction {
-            script: {
-                const delId = rippleDeleteAnim.targetId;
-                root.deletingItemId = "";
-                root.deleteCollapseProgress = 0.0;
-                if (delId !== "") {
-                    Quickshell.execDetached([root.daemonBin, "--delete", delId]);
-                    reloadTimer.restart();
-                }
-            }
-        }
-    }
-
-    SequentialAnimation {
-        id: beatDropExportAnim
-        ParallelAnimation {
-            NumberAnimation { target: root; property: "exportSlamProgress"; from: 0.0; to: 1.0; duration: 220; easing.type: Easing.OutExpo }
-            NumberAnimation { target: root; property: "impactFlash"; from: 0.28; to: 0.0; duration: 65; easing.type: Easing.OutQuad }
-        }
-        PauseAnimation { duration: 160 }
-        ScriptAction { script: Qt.quit() }
-    }
-
-    Timer { id: hotkeyFlashTimer; interval: 220; onTriggered: root.lastHotkey = "" }
-
-    function triggerHotkeyFlash(tag: string): void {
-        lastHotkey = tag;
-        hotkeyFlashTimer.restart();
-    }
-
-    function triggerWhipCut(): void {
-        if (!fxHeavy) { whipProgress = 1.0; snapPulse = 1.0; return; }
-        whipProgress = 0.0;
-        whipCutAnim.restart();
-        snapPulse = 1.28;
-        snapPulseAnim.restart();
-        if (!razorSliceAnim.running) microChromaAnim.restart();
-    }
-
-    function triggerLinearWipe(): void {
-        if (!fxHeavy) { wipeProgress = 1.0; return; }
-        wipeProgress = 0.0;
-        linearWipeAnim.restart();
-    }
-
-    function triggerEqPulse(): void {
-        if (!fxHeavy) { eqEnergy = 0.0; return; }
-        eqSeed = (eqSeed + 1) % 16;
-        eqEnergy = 1.0;
-        eqDecayAnim.restart();
-    }
-
-    function addVelocityImpulse(amount: real): void {
-        if (!fxHeavy) return;
-        velocityStretch = Math.min(1.0, velocityStretch * 0.45 + Math.abs(amount));
-        velocityDecayAnim.restart();
-    }
-
-    function triggerRazorSlice(): void {
-        if (!fxHeavy) return;
-        razorSliceAnim.restart();
-    }
-
-    function triggerViewReveal(dir: int): void {
-        if (root.tabAnim === "none" && !fxHeavy) { root.viewReveal = 1.0; return; }
-        root.tabDir = dir || 1;
-        root.viewReveal = 0.0;
-        viewRevealAnim.restart();
-    }
-
-    function finishWithExportSlam(): void {
-        if (exporting) return;
-        exporting = true;
-        if (fxHeavy) {
-            chromaticSplit = 3.5;
-            beatDropExportAnim.restart();
-        } else {
-            Qt.quit();
-        }
-    }
-
-    // =====================================================================
-    // === СОСТОЯНИЕ И ЛОГИКА БУФЕРА ОБМЕНА
-    // =====================================================================
     property var allItems: []
     property string searchQuery: ""
-    property int activeTab: 0 // 0: main, 1: pin | 2: text, 3: img, 4: ocr
+    property int activeTab: 0 // 0: main, 1: pin, 2: text, 3: img, 4: ocr
     property int selectedIndex: 0
-    property string viewMode: "timeline" // "timeline" | "dopesheet" | "mediabin"
-    property real clipZoom: 1.0
+    property string viewMode: "skillweb" // "timeline" | "dopesheet" | "skillweb"
+    property int webSeed: 1
 
     property string activeOcrMode: "text"
     property string ocrDraftText: ""
@@ -438,16 +38,25 @@ ShellRoot {
     property string textForItemId: ""
 
     property bool confirmClearPending: false
+    property string lastHotkey: ""
+
+    function pad2(n: int): string {
+        const v = Math.max(0, Math.floor(n));
+        return v < 10 ? "0" + v : "" + v;
+    }
+
+    function reweaveWeb(): void {
+        webSeed = webSeed + 1;
+    }
+
+    function flashHotkey(tag: string): void {
+        lastHotkey = tag;
+        hotkeyFlashTimer.restart();
+    }
+
+    Timer { id: hotkeyFlashTimer; interval: 260; onTriggered: root.lastHotkey = "" }
     Timer { id: confirmClearTimer; interval: 2500; onTriggered: root.confirmClearPending = false }
-
-    readonly property var tabNames: ["main", "pin", "text", "img", "ocr"]
-    readonly property var leftTabs: [0, 1]
-    readonly property var rightTabs: [2, 3, 4]
-
-    readonly property string clipDir: (Quickshell.env("HOME") || "") + "/.local/share/quickshell/clipboard"
-    readonly property string compDir: (Quickshell.env("HOME") || "") + "/.config/quickshell/components/Clipboard"
-    readonly property string daemonBin: compDir + "/clip_daemon"
-    readonly property string ocrBin: compDir + "/ocr_helper"
+    Timer { id: reloadTimer; interval: 220; onTriggered: historyFile.reload() }
 
     readonly property string normQuery: searchQuery.trim().toLowerCase().replace(/ё/g, "е")
 
@@ -468,11 +77,9 @@ ShellRoot {
         return [total, pin, txt, img, ocr];
     }
 
-    // Precompute _preview, _hay, _subUpper, _isUrl, _wave ONCE on load!
     function enrichItems(rawArr: var): var {
         if (!Array.isArray(rawArr)) return [];
-        const len = rawArr.length;
-        for (let i = 0; i < len; i++) {
+        for (let i = 0; i < rawArr.length; i++) {
             const it = rawArr[i];
             if (!it || typeof it !== "object") continue;
             const c = String(it.content || "");
@@ -483,22 +90,10 @@ ShellRoot {
             it._subUpper = sub.toUpperCase().replace("OCR_", "");
             it._isUrl = (it._subLower === "url") || head.trim().startsWith("http://") || head.trim().startsWith("https://");
             it._hay = (c.slice(0, 4096) + " " + (it.ocrText || "") + " " + (it.ocrLatex || "") + " " + sub).toLowerCase().replace(/ё/g, "е");
-            if (it.type !== "image") {
-                const wave = [];
-                const src = c.length > 0 ? c : "clip";
-                const slen = src.length;
-                for (let b = 0; b < 16; b++) {
-                    const cv = src.charCodeAt(b % slen) || 65;
-                    const norm = ((cv * 37 + b * 19 + slen * 7) % 100) / 100.0;
-                    wave.push(Math.max(3, Math.round(3 + norm * 16)));
-                }
-                it._wave = wave;
-            }
         }
         return rawArr;
     }
 
-    // Fast O(N) filtering using precomputed _hay & _isUrl
     readonly property var filteredItems: {
         if (activeTab === 0 && normQuery === "") return allItems;
 
@@ -507,31 +102,23 @@ ShellRoot {
         if (activeTab === 2) reqType = "text";
         else if (activeTab === 3) reqType = "image";
         else if (activeTab === 4) reqType = "ocr";
+        else if (activeTab === 5) reqType = "ocr_or_url";
         let reqUrl = false;
 
         const tokens = [];
         if (normQuery !== "") {
-            if (normQuery.indexOf(" ") === -1) {
-                if (normQuery === "#pin") reqPin = true;
-                else if (normQuery === "#img" || normQuery === "#image") reqType = "image";
-                else if (normQuery === "#ocr" || normQuery === "#tex") reqType = "ocr";
-                else if (normQuery === "#url" || normQuery === "#link") reqUrl = true;
-                else tokens.push(normQuery);
-            } else {
-                const rawTokens = normQuery.split(/\s+/);
-                for (let t = 0; t < rawTokens.length; t++) {
-                    const tok = rawTokens[t];
-                    if (tok === "#pin") reqPin = true;
-                    else if (tok === "#img" || tok === "#image") reqType = "image";
-                    else if (tok === "#ocr" || tok === "#tex") reqType = "ocr";
-                    else if (tok === "#url" || tok === "#link") reqUrl = true;
-                    else if (tok !== "") tokens.push(tok);
-                }
+            const rawTokens = normQuery.split(/\s+/);
+            for (let t = 0; t < rawTokens.length; t++) {
+                const tok = rawTokens[t];
+                if (tok === "#pin") reqPin = true;
+                else if (tok === "#img" || tok === "#image") reqType = "image";
+                else if (tok === "#ocr" || tok === "#tex") reqType = "ocr";
+                else if (tok === "#url" || tok === "#link") reqUrl = true;
+                else if (tok !== "") tokens.push(tok);
             }
         }
 
         const out = [];
-        const tlen = tokens.length;
         for (let i = 0; i < allItems.length; i++) {
             const it = allItems[i];
             if (reqPin && !it.pinned) continue;
@@ -541,24 +128,24 @@ ShellRoot {
                 const hasImageOcr = (it.type === "image") && ((it.ocrText || "") !== "" || (it.ocrLatex || "") !== "");
                 if (it.type !== "ocr" && !hasImageOcr) continue;
             }
+            if (reqType === "ocr_or_url") {
+                const hasImageOcr = (it.type === "image") && ((it.ocrText || "") !== "" || (it.ocrLatex || "") !== "");
+                if (it.type !== "ocr" && !hasImageOcr && !it._isUrl) continue;
+            }
             if (reqUrl && !it._isUrl) continue;
 
-            if (tlen > 0) {
-                const hay = it._hay || "";
-                let matchedAll = true;
-                for (let k = 0; k < tlen; k++) {
-                    if (hay.indexOf(tokens[k]) === -1) { matchedAll = false; break; }
-                }
-                if (!matchedAll) continue;
+            let matchedAll = true;
+            const hay = it._hay || "";
+            for (let k = 0; k < tokens.length; k++) {
+                if (hay.indexOf(tokens[k]) === -1) { matchedAll = false; break; }
             }
-            out.push(it);
+            if (matchedAll) out.push(it);
         }
         return out;
     }
 
     readonly property var curItem: (filteredItems.length > 0 && selectedIndex >= 0 && selectedIndex < filteredItems.length)
-                                   ? filteredItems[selectedIndex]
-                                   : null
+                                   ? filteredItems[selectedIndex] : null
 
     readonly property string liveTimecode: {
         const totalFrames = selectedIndex * 18;
@@ -570,84 +157,54 @@ ShellRoot {
     }
 
     onSearchQueryChanged: {
-        prevSelectedIndex = 0;
         selectedIndex = 0;
         syncInspectorForCurrent();
-        triggerEqPulse();
-        triggerWhipCut();
     }
-
     onActiveTabChanged: {
-        prevSelectedIndex = 0;
         selectedIndex = 0;
         syncInspectorForCurrent();
-        triggerViewReveal(1);
-        triggerRazorSlice();
-        triggerEqPulse();
-        triggerWhipCut();
     }
-
     onSelectedIndexChanged: {
-        navDir = (selectedIndex >= prevSelectedIndex) ? 1 : -1;
-        prevSelectedIndex = selectedIndex;
-        wipeProgress = 1.0;
-
         if (viewMode === "timeline" && timelineLoader.item) {
             const tl = timelineLoader.item as ClipboardTimeline_UX;
-            if (tl && tl.listRef && filteredItems.length > 0 && tl.listRef.currentIndex !== selectedIndex) {
-                tl.listRef.currentIndex = selectedIndex;
-            }
+            if (tl && tl.listRef && filteredItems.length > 0) tl.listRef.positionViewAtIndex(selectedIndex, ListView.Contain);
         } else if (viewMode === "dopesheet" && dopesheetLoader.item) {
             const ds = dopesheetLoader.item as ClipboardDopesheet_UX;
-            if (ds && ds.listRef && filteredItems.length > 0) {
-                ds.listRef.positionViewAtIndex(selectedIndex, ListView.Contain);
-            }
-        } else if (viewMode === "mediabin" && mediabinLoader.item && filteredItems.length > 0) {
-            const mb = mediabinLoader.item as Item;
-            if (mb && mb.children.length > 0) {
-                const gv = mb.children[0] as GridView;
-                if (gv) gv.positionViewAtIndex(selectedIndex, GridView.Contain);
-            }
+            if (ds && ds.listRef && filteredItems.length > 0) ds.listRef.positionViewAtIndex(selectedIndex, ListView.Contain);
         }
         syncInspectorForCurrent();
-        triggerEqPulse();
-        triggerWhipCut();
     }
-
     onCurItemChanged: syncInspectorForCurrent()
+
+    function selectById(itemId: string): void {
+        for (let i = 0; i < filteredItems.length; i++) {
+            if (String(filteredItems[i].id) === itemId) {
+                selectedIndex = i;
+                return;
+            }
+        }
+    }
 
     function syncInspectorForCurrent(): void {
         if (!curItem) {
-            ocrForItemId = "";
-            ocrDraftText = "";
-            ocrEngineLabel = "";
-            textForItemId = "";
-            textDraft = "";
+            ocrForItemId = ""; ocrDraftText = ""; ocrEngineLabel = "";
+            textForItemId = ""; textDraft = "";
             return;
         }
         if (curItem.type === "image") {
-            textForItemId = "";
-            textDraft = "";
+            textForItemId = ""; textDraft = "";
             if (ocrForItemId !== curItem.id) {
                 ocrForItemId = curItem.id;
-                ocrCompleteDiamond = 0.0;
                 if ((curItem.ocrLatex || "") !== "" && (curItem.ocrText || "") === "") {
-                    activeOcrMode = "latex";
-                    ocrDraftText = curItem.ocrLatex;
-                    ocrEngineLabel = "CACHED LATEX";
+                    activeOcrMode = "latex"; ocrDraftText = curItem.ocrLatex; ocrEngineLabel = "CACHED LATEX";
                 } else if ((curItem.ocrText || "") !== "") {
-                    activeOcrMode = "text";
-                    ocrDraftText = curItem.ocrText;
-                    ocrEngineLabel = "CACHED TEXT";
+                    activeOcrMode = "text"; ocrDraftText = curItem.ocrText; ocrEngineLabel = "CACHED TEXT";
                 } else {
-                    ocrDraftText = "";
-                    ocrEngineLabel = "";
+                    ocrDraftText = ""; ocrEngineLabel = "";
                 }
             }
         } else {
-            ocrForItemId = "";
-            ocrDraftText = "";
-            ocrEngineLabel = "";
+            ocrForItemId = ""; ocrDraftText = ""; ocrEngineLabel = "";
             if (textForItemId !== curItem.id) {
                 textForItemId = curItem.id;
                 textDraft = curItem.content || "";
@@ -658,80 +215,44 @@ ShellRoot {
     function applyTextTransform(kind: string): void {
         if (!curItem || curItem.type === "image") return;
         let s = textDraft;
-        if (kind === "trim") {
-            s = s.trim().replace(/\n\s*\n+/g, "\n");
-        } else if (kind === "oneline") {
-            s = s.replace(/\s*\n+\s*/g, " ").replace(/[ \t]{2,}/g, " ").trim();
-        } else if (kind === "case") {
-            if (/[a-zа-яё]/.test(s)) s = s.toUpperCase();
-            else s = s.toLowerCase();
-        } else if (kind === "tex") {
-            const trimmed = s.trim();
-            if (trimmed.startsWith("$$") && trimmed.endsWith("$$") && trimmed.length >= 4) {
-                s = trimmed.slice(2, -2).trim();
-            } else {
-                s = "$$\n" + trimmed + "\n$$";
-            }
+        if (kind === "trim") s = s.trim().replace(/\n\s*\n+/g, "\n");
+        else if (kind === "oneline") s = s.replace(/\s*\n+\s*/g, " ").replace(/[ \t]{2,}/g, " ").trim();
+        else if (kind === "case") s = /[a-zа-яё]/.test(s) ? s.toUpperCase() : s.toLowerCase();
+        else if (kind === "tex") {
+            const tr = s.trim();
+            s = (tr.startsWith("$$") && tr.endsWith("$$") && tr.length >= 4) ? tr.slice(2, -2).trim() : ("$$\n" + tr + "\n$$");
         }
         textDraft = s;
-        triggerEqPulse();
-        triggerLinearWipe();
-    }
-
-    Component.onCompleted: {
-        captureNowProc.running = true;
-        Qt.callLater(() => {
-            root.animShown = true;
-            root.triggerEqPulse();
-        });
-    }
-
-    Component.onDestruction: {
-        reloadTimer.stop();
-        confirmClearTimer.stop();
-        hotkeyFlashTimer.stop();
-        if (captureNowProc.running) captureNowProc.running = false;
-        if (ocrProc.running) ocrProc.running = false;
     }
 
     function setViewMode(mode: string): void {
-        if (mode !== "timeline" && mode !== "dopesheet" && mode !== "mediabin") return;
-        if (root.viewMode !== mode) {
-            root.viewMode = mode;
-            triggerViewReveal(1);
-            triggerRazorSlice();
-        }
-        Quickshell.execDetached([daemonBin, "--set-view-mode", stateFile.path, mode]);
-    }
-
-    function cycleViewMode(): void {
-        if (viewMode === "timeline") setViewMode("dopesheet");
-        else if (viewMode === "dopesheet") setViewMode("mediabin");
-        else setViewMode("timeline");
-    }
-
-    function adjustClipZoom(delta: real): void {
-        clipZoom = Math.max(0.7, Math.min(1.5, Math.round((clipZoom + delta) * 10) / 10));
+        if (mode !== "timeline" && mode !== "dopesheet" && mode !== "skillweb") return;
+        viewMode = mode;
+        Quickshell.execDetached([daemonBin, "--set-view-mode", statePath, mode]);
+        Qt.callLater(() => {
+            if (root.filteredItems.length === 0) return;
+            if (root.viewMode === "timeline" && timelineLoader.item) {
+                const tl = timelineLoader.item as ClipboardTimeline_UX;
+                if (tl && tl.listRef) tl.listRef.positionViewAtIndex(root.selectedIndex, ListView.Contain);
+            } else if (root.viewMode === "dopesheet" && dopesheetLoader.item) {
+                const ds = dopesheetLoader.item as ClipboardDopesheet_UX;
+                if (ds && ds.listRef) ds.listRef.positionViewAtIndex(root.selectedIndex, ListView.Contain);
+            }
+        });
     }
 
     function moveSelection(delta: int): void {
         if (filteredItems.length === 0) return;
-        addVelocityImpulse(Math.min(1.0, Math.abs(delta) * 0.45));
         selectedIndex = Math.max(0, Math.min(filteredItems.length - 1, selectedIndex + delta));
-    }
-
-    function jumpToBoundary(toEnd: bool): void {
-        if (filteredItems.length === 0) return;
-        addVelocityImpulse(0.95);
-        selectedIndex = toEnd ? (filteredItems.length - 1) : 0;
     }
 
     function runOcr(mode: string): void {
         if (!curItem || curItem.type !== "image" || !curItem.imagePath) return;
+        if (ocrProc.running) return;
         activeOcrMode = mode;
         ocrForItemId = curItem.id;
+        ocrProc._reqItemId = String(curItem.id);
         ocrRunning = true;
-        ocrCompleteDiamond = 0.0;
         ocrEngineLabel = mode === "latex" ? "SCANNING LATEX..." : "SCANNING TEXT...";
         ocrProc.command = [ocrBin, "--image", curItem.imagePath, "--mode", mode, "--id", curItem.id];
         ocrProc.running = true;
@@ -743,47 +264,35 @@ ShellRoot {
         if (txt === "") return;
         Quickshell.execDetached(["wl-copy", "--", txt]);
         Quickshell.execDetached([daemonBin, "--save-ocr", activeOcrMode, txt, curItem.id]);
-        finishWithExportSlam();
+        Qt.quit();
     }
 
     function activateCurrentItem(forceRawImage: bool): void {
-        if (!curItem || exporting) return;
+        if (!curItem) return;
         if (curItem.type === "image") {
             if (!forceRawImage && ocrDraftText.trim() !== "") {
                 copyAndSaveOcr();
                 return;
             }
-            if (curItem.imagePath) {
-                Quickshell.execDetached([daemonBin, "--copy-image", curItem.imagePath]);
-            }
-            finishWithExportSlam();
+            if (curItem.imagePath) Quickshell.execDetached([daemonBin, "--copy-image", curItem.imagePath]);
+            Qt.quit();
             return;
         }
         const finalTxt = textDraft !== "" ? textDraft : (curItem.content || "");
         Quickshell.execDetached(["wl-copy", "--", finalTxt]);
-        finishWithExportSlam();
+        Qt.quit();
     }
 
     function togglePinItem(item: var): void {
         if (!item) return;
-        if (fxHeavy) {
-            keyframeDropId = item.id;
-            keyframeDropAnim.restart();
-        }
         Quickshell.execDetached([daemonBin, "--pin", item.id]);
         reloadTimer.restart();
     }
 
     function deleteHistoryItem(item: var): void {
         if (!item) return;
-        if (fxHeavy && deletingItemId === "") {
-            deletingItemId = item.id;
-            rippleDeleteAnim.targetId = item.id;
-            rippleDeleteAnim.restart();
-        } else {
-            Quickshell.execDetached([daemonBin, "--delete", item.id]);
-            reloadTimer.restart();
-        }
+        Quickshell.execDetached([daemonBin, "--delete", item.id]);
+        reloadTimer.restart();
     }
 
     function requestClearUnpinned(): void {
@@ -798,10 +307,13 @@ ShellRoot {
         reloadTimer.restart();
     }
 
-    Timer {
-        id: reloadTimer
-        interval: 250
-        onTriggered: historyFile.reload()
+    Component.onCompleted: captureNowProc.running = true
+    Component.onDestruction: {
+        reloadTimer.stop();
+        confirmClearTimer.stop();
+        hotkeyFlashTimer.stop();
+        if (captureNowProc.running) captureNowProc.running = false;
+        if (ocrProc.running) ocrProc.running = false;
     }
 
     Process {
@@ -812,64 +324,36 @@ ShellRoot {
 
     Process {
         id: ocrProc
+        property string _reqItemId: ""
         onRunningChanged: if (!running) root.ocrRunning = false
         stdout: StdioCollector {
             onStreamFinished: {
                 root.ocrRunning = false;
-                try {
-                    const res = JSON.parse((text || "").trim() || "{}");
-                    root.ocrDraftText = res.result || "";
-                    root.ocrEngineLabel = (res.engine || "OCR").toUpperCase();
-                    if (root.fxHeavy && root.ocrDraftText !== "") {
-                        ocrDiamondDropAnim.restart();
-                        root.triggerLinearWipe();
-                    } else if (root.ocrDraftText !== "") {
-                        root.ocrCompleteDiamond = 1.0;
+                const reqId = ocrProc._reqItemId;
+                const curId = root.curItem ? String(root.curItem.id) : "";
+                if (reqId !== "" && curId === reqId) {
+                    try {
+                        const res = JSON.parse((text || "").trim() || "{}");
+                        root.ocrDraftText = res.result || "";
+                        root.ocrEngineLabel = (res.engine || "OCR").toUpperCase();
+                    } catch (e) {
+                        root.ocrEngineLabel = "OCR ERROR";
                     }
-                    historyFile.reload();
-                } catch (e) {
-                    root.ocrEngineLabel = "OCR ERROR";
                 }
+                historyFile.reload();
             }
-        }
-    }
-
-    Timer {
-        id: uiCfgReloadDebounce
-        interval: 45
-        onTriggered: uiCfgFile.reload()
-    }
-
-    FileView {
-        id: uiCfgFile
-        path: root.uiCfgPath
-        blockLoading: false
-        watchChanges: true
-        property string _lastUiCfgRaw: ""
-        onFileChanged: uiCfgReloadDebounce.restart()
-        onLoaded: {
-            const raw = (text() || "").trim();
-            if (!raw || raw === _lastUiCfgRaw) return;
-            _lastUiCfgRaw = raw;
-            try { root.applyUiCfg(JSON.parse(raw)); } catch (e) {}
         }
     }
 
     FileView {
         id: stateFile
-        path: root.compDir + "/clipboard_state.json"
+        path: root.statePath
         blockLoading: false
         onLoaded: {
             try {
-                const d = JSON.parse(text().trim() || "{}");
-                if (d.viewMode === "timeline" || d.viewMode === "dopesheet" || d.viewMode === "mediabin") {
+                const d = JSON.parse((text() || "").trim() || "{}");
+                if (d.viewMode === "timeline" || d.viewMode === "dopesheet" || d.viewMode === "skillweb") {
                     root.viewMode = d.viewMode;
-                } else if (d.viewMode === "split") {
-                    root.viewMode = "timeline";
-                } else if (d.viewMode === "accordion") {
-                    root.viewMode = "dopesheet";
-                } else if (d.viewMode === "masonry") {
-                    root.viewMode = "mediabin";
                 }
             } catch (e) {}
         }
@@ -884,7 +368,7 @@ ShellRoot {
         onLoaded: {
             reloadTimer.stop();
             try {
-                const d = JSON.parse(text().trim() || "[]");
+                const d = JSON.parse((text() || "").trim() || "[]");
                 root.allItems = root.enrichItems(d);
                 if (root.selectedIndex >= root.filteredItems.length) {
                     root.selectedIndex = Math.max(0, root.filteredItems.length - 1);
@@ -896,28 +380,6 @@ ShellRoot {
         }
     }
 
-    FileView {
-        id: colorsFile
-        path: (Quickshell.env("HOME") || "") + "/.config/quickshell/config/colors.json"
-        blockLoading: false
-        watchChanges: true
-        onFileChanged: reload()
-        onLoaded: {
-            try {
-                const d = JSON.parse(text().trim() || "{}");
-                const c = d.colors || d;
-                if (c.surface || c.bgBase || c.background) root.sysBgBase = c.surface || c.bgBase || c.background;
-                if (c.surface_container || c.bgCard) root.sysBgCard = c.surface_container || c.bgCard;
-                if (c.surface_container_high || c.bgElevated) root.sysBgElevated = c.surface_container_high || c.bgElevated;
-                if (c.primary || c.accentPrimary) root.sysAccent = c.primary || c.accentPrimary;
-                if (c.tertiary || c.secondary) root.sysSecondary = c.tertiary || c.secondary;
-                if (c.on_surface || c.textPrimary) root.sysText = c.on_surface || c.textPrimary;
-                if (c.on_surface_variant || c.textSecondary) root.sysSubtext = c.on_surface_variant || c.textSecondary;
-                if (c.outline_variant || c.borderDefault) root.sysBorder = c.outline_variant || c.borderDefault;
-            } catch (e) {}
-        }
-    }
-
     PanelWindow {
         id: clipWin
         visible: true
@@ -926,7 +388,7 @@ ShellRoot {
         WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
         WlrLayershell.exclusionMode: ExclusionMode.Ignore
         anchors { top: true; bottom: true; left: true; right: true }
-        color: root.cBackdrop
+        color: "#b80d0805"
 
         MouseArea {
             anchors.fill: parent
@@ -938,420 +400,506 @@ ShellRoot {
             id: mainScope
             anchors.fill: parent
             focus: true
-            Component.onCompleted: if (transportBar.searchInput) transportBar.searchInput.forceActiveFocus()
+            Component.onCompleted: searchField.forceActiveFocus()
+
+            Keys.onPressed: (ev) => {
+                const typingInSearch = searchField.activeFocus;
+                if (ev.key === Qt.Key_Escape) {
+                    ev.accepted = true;
+                    root.flashHotkey("esc close");
+                    Qt.quit();
+                    return;
+                }
+                if ((ev.modifiers & Qt.AltModifier) && ev.key === Qt.Key_P) {
+                    ev.accepted = true;
+                    root.flashHotkey("alt+p pin");
+                    if (root.curItem) root.togglePinItem(root.curItem);
+                    return;
+                }
+                if ((ev.modifiers & Qt.AltModifier) && ev.key === Qt.Key_V) {
+                    ev.accepted = true;
+                    if (root.viewMode === "skillweb") root.setViewMode("timeline");
+                    else if (root.viewMode === "timeline") root.setViewMode("dopesheet");
+                    else root.setViewMode("skillweb");
+                    return;
+                }
+                if (ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter) {
+                    if (ev.modifiers & Qt.ControlModifier) {
+                        ev.accepted = true;
+                        root.flashHotkey("ctrl+↵ png");
+                        root.activateCurrentItem(true);
+                        return;
+                    }
+                    ev.accepted = true;
+                    root.flashHotkey("↵ copy");
+                    root.activateCurrentItem(false);
+                    return;
+                }
+                if (!typingInSearch) return;
+                if (ev.key === Qt.Key_Left || ev.key === Qt.Key_Up) {
+                    ev.accepted = true;
+                    root.flashHotkey("←→ scrub");
+                    root.moveSelection(-1);
+                } else if (ev.key === Qt.Key_Right || ev.key === Qt.Key_Down) {
+                    ev.accepted = true;
+                    root.flashHotkey("←→ scrub");
+                    root.moveSelection(1);
+                } else if (ev.key === Qt.Key_Delete && searchField.text === "") {
+                    ev.accepted = true;
+                    root.flashHotkey("del ripple");
+                    if (root.curItem) root.deleteHistoryItem(root.curItem);
+                }
+            }
 
             Rectangle {
-                id: nleDeckFrame
-                readonly property real designW: 1340
-                readonly property real designH: 820
-                readonly property real fitScale: Math.max(0.42, Math.min((parent.width - 32) / designW, (parent.height - 32) / designH, root.winScale))
+                id: rfWindow
+                readonly property real designW: 1200
+                readonly property real designH: 740
+                readonly property real fitScale: Math.max(0.45, Math.min((parent.width - 28) / designW, (parent.height - 28) / designH, 1.0))
+
                 anchors.centerIn: parent
                 width: designW
                 height: designH
-                radius: root.rad24
-                color: root.cDeckBg
-                border.width: 1
-                border.color: root.cBorder
-
-                layer.enabled: deckOpacityAnim.running || deckScaleAnim.running
-                opacity: (!root.animWindow || !root.fxHeavy || root.animShown) ? 1.0 : 0.0
-                scale: ((!root.animWindow || !root.fxHeavy || root.animShown) ? 1.0 : 0.96) * fitScale
+                scale: fitScale
                 transformOrigin: Item.Center
-                Behavior on opacity { enabled: root.animWindow && root.fxHeavy; NumberAnimation { id: deckOpacityAnim; duration: 200; easing.type: Easing.OutExpo } }
-                Behavior on scale { enabled: root.animWindow && root.fxHeavy; NumberAnimation { id: deckScaleAnim; duration: 220; easing.type: Easing.OutExpo } }
+                color: "#261a12"
+                border.width: 2
+                border.color: "#0d0805"
 
+                // Inner brass frame bevel
+                Rectangle {
+                    anchors.fill: parent
+                    anchors.margins: 2
+                    color: "transparent"
+                    border.width: 2
+                    border.color: "#6e4f23"
+                    z: 20
+                }
+
+                // Consume background clicks inside window
                 MouseArea { anchors.fill: parent; hoverEnabled: false }
 
                 ColumnLayout {
                     anchors.fill: parent
-                    anchors.margins: Math.round(14 * root.densK)
-                    spacing: Math.round(12 * root.densK)
+                    anchors.margins: 2
+                    spacing: 0
 
-                    ClipboardTransportBar_UI { id: transportBar; host: root }
-
-                    RowLayout {
-                        id: upperStage
+                    // === TOP BAR (52px) ===
+                    Rectangle {
                         Layout.fillWidth: true
-                        Layout.preferredHeight: Math.round((nleDeckFrame.height - 96) * 0.58)
-                        spacing: 14
-
-                        ClipboardMonitor_UI { host: root }
-                        ClipboardInspector_UI { host: root; searchInput: transportBar.searchInput }
-                    }
-
-                    Item {
-                        id: lowerTimelineStage
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-
-                        opacity: (root.tabAnim === "none" && !root.fxHeavy) ? 1.0 : root.viewReveal
-                        transform: [
-                            Scale {
-                                origin.x: lowerTimelineStage.width / 2
-                                origin.y: lowerTimelineStage.height / 2
-                                xScale: root.tabAnim === "zoom" ? (0.96 + 0.04 * root.viewReveal) : 1.0
-                                yScale: root.tabAnim === "zoom" ? (0.96 + 0.04 * root.viewReveal) : 1.0
-                            },
-                            Translate {
-                                x: root.tabAnim === "slideX" ? Math.round((1.0 - root.viewReveal) * 28 * root.tabDir) : 0
-                                y: root.tabAnim === "slideUp" ? Math.round((1.0 - root.viewReveal) * 16) : 0
-                            }
-                        ]
-
-                        Loader {
-                            id: timelineLoader
-                            anchors.fill: parent
-                            active: root.viewMode === "timeline"
-                            visible: active
-                            sourceComponent: timelineDeckComp
-                        }
-                        Loader {
-                            id: dopesheetLoader
-                            anchors.fill: parent
-                            active: root.viewMode === "dopesheet"
-                            visible: active
-                            sourceComponent: dopesheetComp
-                        }
-                        Loader {
-                            id: mediabinLoader
-                            anchors.fill: parent
-                            active: root.viewMode === "mediabin"
-                            visible: active
-                            sourceComponent: mediabinComp
-                        }
-                    }
-
-                    // НИЖНИЙ СТАТУС-БАР
-                    RowLayout {
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 28
-                        spacing: 12
-
-                        Row {
-                            spacing: 14
-                            Repeater {
-                                model: root.hotkeyHints
-                                Text {
-                                    required property string modelData
-                                    readonly property bool lit: root.lastHotkey === modelData
-                                    text: modelData
-                                    textFormat: Text.PlainText
-                                    font.family: root.fontMono
-                                    font.pixelSize: root.fs10
-                                    font.bold: lit
-                                    color: lit ? root.cAccent : root.cSubtext
-                                }
-                            }
-                        }
-
-                        Item { Layout.fillWidth: true }
-
-                        Row {
-                            visible: root.viewMode === "timeline"
-                            spacing: 4
-
-                            Rectangle {
-                                width: 22; height: 22; radius: root.rad6
-                                color: zOutM.containsMouse ? root.cHover10 : root.cPanelBg90
-                                border.width: 1; border.color: root.cBorder
-                                Text {
-                                    anchors.fill: parent
-                                    horizontalAlignment: Text.AlignHCenter
-                                    verticalAlignment: Text.AlignVCenter
-                                    text: "-"
-                                    textFormat: Text.PlainText
-                                    font.family: root.fontMono
-                                    font.pixelSize: root.fs11
-                                    color: root.cText
-                                }
-                                MouseArea { id: zOutM; anchors.fill: parent; hoverEnabled: root.hoverFx; cursorShape: Qt.PointingHandCursor; onClicked: root.adjustClipZoom(-0.15) }
-                            }
-
-                            Text {
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: Math.round(root.clipZoom * 100) + "%"
-                                textFormat: Text.PlainText
-                                font.family: root.fontMono
-                                font.pixelSize: root.fs9
-                                color: root.cSubtext
-                            }
-
-                            Rectangle {
-                                width: 22; height: 22; radius: root.rad6
-                                color: zInM.containsMouse ? root.cHover10 : root.cPanelBg90
-                                border.width: 1; border.color: root.cBorder
-                                Text {
-                                    anchors.fill: parent
-                                    horizontalAlignment: Text.AlignHCenter
-                                    verticalAlignment: Text.AlignVCenter
-                                    text: "+"
-                                    textFormat: Text.PlainText
-                                    font.family: root.fontMono
-                                    font.pixelSize: root.fs11
-                                    color: root.cText
-                                }
-                                MouseArea { id: zInM; anchors.fill: parent; hoverEnabled: root.hoverFx; cursorShape: Qt.PointingHandCursor; onClicked: root.adjustClipZoom(0.15) }
-                            }
-                        }
-
-                        Row {
-                            spacing: 4
-                            Repeater {
-                                model: root.viewModeList
-                                Rectangle {
-                                    id: vmBtn
-                                    required property string modelData
-                                    readonly property bool active: root.viewMode === modelData
-                                    width: Math.round(vmTxt.implicitWidth + 14)
-                                    height: 24
-                                    radius: root.rad8
-                                    color: active ? root.cAccent : (vmM.containsMouse ? root.cHover10 : root.cPanelBg90)
-                                    border.width: active ? 0 : 1
-                                    border.color: vmM.containsMouse ? root.cAccent : root.cBorder
-
-                                    Text {
-                                        id: vmTxt
-                                        anchors.fill: parent
-                                        horizontalAlignment: Text.AlignHCenter
-                                        verticalAlignment: Text.AlignVCenter
-                                        text: vmBtn.modelData.toUpperCase()
-                                        textFormat: Text.PlainText
-                                        font.family: root.fontMono
-                                        font.pixelSize: root.fs9
-                                        font.bold: true
-                                        color: vmBtn.active ? root.cOnAccent : root.cSubtext
-                                    }
-
-                                    MouseArea {
-                                        id: vmM
-                                        anchors.fill: parent
-                                        hoverEnabled: root.hoverFx
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: {
-                                            root.setViewMode(vmBtn.modelData);
-                                            if (transportBar && transportBar.searchInput) transportBar.searchInput.forceActiveFocus();
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                        Layout.preferredHeight: 52
+                        color: "#291c13"
 
                         Rectangle {
-                            Layout.preferredWidth: Math.round(clrBtnTxt.implicitWidth + 16)
-                            Layout.preferredHeight: 24
-                            radius: root.rad8
-                            color: root.confirmClearPending ? root.cDanger : (clrM.containsMouse ? root.cDanger22 : root.cPanelBg90)
-                            border.width: 1
-                            border.color: (root.confirmClearPending || clrM.containsMouse) ? root.cDanger : root.cBorder
-
-                            Text {
-                                id: clrBtnTxt
-                                anchors.fill: parent
-                                horizontalAlignment: Text.AlignHCenter
-                                verticalAlignment: Text.AlignVCenter
-                                text: root.confirmClearPending ? "CONFIRM CLEAR?" : "CLEAR"
-                                textFormat: Text.PlainText
-                                font.family: root.fontMono
-                                font.pixelSize: root.fs9
-                                font.bold: true
-                                color: root.confirmClearPending ? "#ffffff" : (clrM.containsMouse ? root.cDanger : root.cSubtext)
-                            }
-
-                            MouseArea {
-                                id: clrM
-                                anchors.fill: parent
-                                hoverEnabled: root.hoverFx
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: root.requestClearUnpinned()
-                            }
+                            anchors.top: parent.top
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            height: 22
+                            color: "#312116"
                         }
-                    }
-                }
-            }
-        }
-    }
-
-    Component {
-        id: timelineDeckComp
-        ClipboardTimeline_UX { host: root; searchInput: transportBar.searchInput }
-    }
-
-    Component {
-        id: dopesheetComp
-        ClipboardDopesheet_UX { host: root; searchInput: transportBar.searchInput }
-    }
-
-    Component {
-        id: mediabinComp
-        Rectangle {
-            radius: root.rad20
-            color: root.cPanelBg92
-            border.width: 1
-            border.color: root.cBorder
-
-            GridView {
-                id: binGrid
-                anchors.fill: parent
-                anchors.margins: 10
-                clip: true
-                reuseItems: true
-                pixelAligned: true
-                cacheBuffer: 240
-                cellWidth: Math.max(1, Math.floor(width / 2))
-                cellHeight: 112
-                model: root.filteredItems
-                boundsBehavior: Flickable.StopAtBounds
-                interactive: contentHeight > height
-
-                delegate: Item {
-                    id: binCell
-                    required property var modelData
-                    required property int index
-                    readonly property bool isSel: index === root.selectedIndex
-                    readonly property bool isImg: modelData.type === "image"
-
-                    width: binGrid.cellWidth
-                    height: binGrid.cellHeight
-
-                    Rectangle {
-                        anchors.fill: parent
-                        anchors.margins: 5
-                        radius: root.rad14
-                        color: binCell.isSel ? root.cElev96 : root.cBase78
-                        border.width: binCell.isSel ? 2 : 1
-                        border.color: binCell.isSel ? root.cAccent : root.cBorder
+                        Rectangle {
+                            anchors.bottom: parent.bottom
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            height: 2
+                            color: "#6e4f23"
+                        }
 
                         RowLayout {
                             anchors.fill: parent
-                            anchors.margins: 10
-                            spacing: 10
+                            anchors.leftMargin: 12
+                            anchors.rightMargin: 12
+                            spacing: 8
 
+                            // MAIN pool pill (sage)
                             Rectangle {
-                                Layout.preferredWidth: binCell.isImg ? 92 : 44
-                                Layout.fillHeight: true
-                                radius: root.rad10
-                                color: root.cBgCard
-                                clip: binCell.isImg
+                                Layout.preferredWidth: Math.round(mainPillTxt.implicitWidth + 24)
+                                Layout.preferredHeight: 32
+                                color: root.activeTab === 0 ? "#649c4f" : "#4b753b"
+                                border.width: 2
+                                border.color: "#140c07"
 
-                                Loader {
+                                Rectangle {
+                                    anchors.top: parent.top
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.margins: 2
+                                    height: 1
+                                    color: "#9be084"
+                                }
+                                Text {
+                                    id: mainPillTxt
+                                    anchors.centerIn: parent
+                                    text: "MAIN · " + root.poolCounts[0]
+                                    textFormat: Text.PlainText
+                                    renderType: Text.QtRendering
+                                    font.family: root.fontPixel
+                                    font.pixelSize: 11
+                                    font.bold: true
+                                    color: "#10210b"
+                                }
+                                MouseArea {
                                     anchors.fill: parent
-                                    active: binCell.isImg
-                                    sourceComponent: Component {
-                                        Image {
-                                            source: binCell.modelData.imagePath ? ("file://" + binCell.modelData.imagePath) : ""
-                                            sourceSize: Qt.size(200, 140)
-                                            fillMode: Image.PreserveAspectCrop
-                                            asynchronous: true
-                                            cache: true
-                                            mipmap: false
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: { root.activeTab = 0; searchField.forceActiveFocus(); }
+                                }
+                            }
+
+                            // PIN pill (parchment)
+                            Rectangle {
+                                Layout.preferredWidth: Math.round(pinPillTxt.implicitWidth + 20)
+                                Layout.preferredHeight: 32
+                                color: root.activeTab === 1 ? "#f0b64d" : "#f3e8d0"
+                                border.width: 2
+                                border.color: "#140c07"
+                                Text {
+                                    id: pinPillTxt
+                                    anchors.centerIn: parent
+                                    text: "PIN · " + root.pad2(root.poolCounts[1])
+                                    textFormat: Text.PlainText
+                                    renderType: Text.QtRendering
+                                    font.family: root.fontMono
+                                    font.pixelSize: 11
+                                    font.bold: true
+                                    color: "#271b16"
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: { root.activeTab = (root.activeTab === 1 ? 0 : 1); searchField.forceActiveFocus(); }
+                                }
+                            }
+
+                            // Search box
+                            Rectangle {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 32
+                                color: "#140e0a"
+                                border.width: 2
+                                border.color: searchField.activeFocus ? "#f0b64d" : "#6e4f23"
+
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 10
+                                    anchors.rightMargin: 10
+                                    spacing: 8
+
+                                    Text {
+                                        text: "⌕"
+                                        textFormat: Text.PlainText
+                                        renderType: Text.QtRendering
+                                        font.family: root.fontMono
+                                        font.pixelSize: 14
+                                        color: "#c8943e"
+                                    }
+
+                                    Item {
+                                        Layout.fillWidth: true
+                                        Layout.fillHeight: true
+
+                                        Text {
+                                            anchors.verticalCenter: parent.verticalCenter
+                                            visible: searchField.text === ""
+                                            text: "Search skill web or #pin #img #ocr #url..."
+                                            textFormat: Text.PlainText
+                                            renderType: Text.QtRendering
+                                            font.family: root.fontMono
+                                            font.pixelSize: 11
+                                            color: "#856f59"
+                                        }
+
+                                        TextInput {
+                                            id: searchField
+                                            anchors.fill: parent
+                                            verticalAlignment: TextInput.AlignVCenter
+                                            color: "#f3e8d0"
+                                            selectionColor: "#c8943e"
+                                            selectedTextColor: "#140e0a"
+                                            font.family: root.fontMono
+                                            font.pixelSize: 11
+                                            renderType: Text.QtRendering
+                                            clip: true
+                                            onTextChanged: root.searchQuery = text
+                                        }
+                                    }
+                                }
+                            }
+
+                            // TC badge
+                            Rectangle {
+                                Layout.preferredWidth: Math.round(tcTxt.implicitWidth + 18)
+                                Layout.preferredHeight: 32
+                                color: "#142416"
+                                border.width: 2
+                                border.color: "#649c4f"
+                                Text {
+                                    id: tcTxt
+                                    anchors.centerIn: parent
+                                    text: root.liveTimecode
+                                    textFormat: Text.PlainText
+                                    renderType: Text.QtRendering
+                                    font.family: root.fontMono
+                                    font.pixelSize: 10
+                                    font.bold: true
+                                    color: "#9be084"
+                                }
+                            }
+
+                            // Stat filter chips
+                            Repeater {
+                                model: [
+                                    { label: "TEXT · ", tab: 2, countIdx: 2, pad: false },
+                                    { label: "IMG · ",  tab: 3, countIdx: 3, pad: false },
+                                    { label: "OCR · ",  tab: 4, countIdx: 4, pad: true }
+                                ]
+                                Rectangle {
+                                    id: statChip
+                                    required property var modelData
+                                    readonly property bool active: root.activeTab === modelData.tab
+                                    Layout.preferredWidth: Math.round(scTxt.implicitWidth + 18)
+                                    Layout.preferredHeight: 32
+                                    color: active ? "#f0b64d" : "#eadbc0"
+                                    border.width: 2
+                                    border.color: "#140c07"
+
+                                    Text {
+                                        id: scTxt
+                                        anchors.centerIn: parent
+                                        text: statChip.modelData.label + (statChip.modelData.pad
+                                              ? root.pad2(root.poolCounts[statChip.modelData.countIdx])
+                                              : root.poolCounts[statChip.modelData.countIdx])
+                                        textFormat: Text.PlainText
+                                        renderType: Text.QtRendering
+                                        font.family: root.fontMono
+                                        font.pixelSize: 10
+                                        font.bold: true
+                                        color: "#271b16"
+                                    }
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            root.activeTab = (root.activeTab === statChip.modelData.tab ? 0 : statChip.modelData.tab);
+                                            searchField.forceActiveFocus();
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Reweave icon button
+                            Rectangle {
+                                Layout.preferredWidth: 32
+                                Layout.preferredHeight: 32
+                                color: editM.containsMouse ? "#f0b64d" : "#eadbc0"
+                                border.width: 2
+                                border.color: "#140c07"
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "↻"
+                                    textFormat: Text.PlainText
+                                    renderType: Text.QtRendering
+                                    font.family: root.fontMono
+                                    font.pixelSize: 15
+                                    font.bold: true
+                                    color: "#271b16"
+                                }
+                                MouseArea {
+                                    id: editM
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.reweaveWeb()
+                                }
+                            }
+
+                            // Close button (crimson)
+                            Rectangle {
+                                Layout.preferredWidth: 32
+                                Layout.preferredHeight: 32
+                                color: closeM.containsMouse ? "#cc533d" : "#b34532"
+                                border.width: 2
+                                border.color: "#140c07"
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: "×"
+                                    textFormat: Text.PlainText
+                                    renderType: Text.QtRendering
+                                    font.family: root.fontPixel
+                                    font.pixelSize: 14
+                                    font.bold: true
+                                    color: "#f3e8d0"
+                                }
+                                MouseArea {
+                                    id: closeM
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: Qt.quit()
+                                }
+                            }
+                        }
+                    }
+
+                    // === MAIN SPLIT: LEFT VIEW + RIGHT 410px INSPECTOR ===
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        Layout.margins: 10
+                        spacing: 10
+
+                        Item {
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+
+                            Loader {
+                                id: skillWebLoader
+                                anchors.fill: parent
+                                active: root.viewMode === "skillweb"
+                                visible: active
+                                sourceComponent: Component {
+                                    ClipboardSkillWeb_UX { host: root }
+                                }
+                            }
+
+                            Loader {
+                                id: dopesheetLoader
+                                anchors.fill: parent
+                                active: root.viewMode === "dopesheet"
+                                visible: active
+                                sourceComponent: Component {
+                                    ClipboardDopesheet_UX { host: root; searchInput: searchField }
+                                }
+                            }
+
+                            Loader {
+                                id: timelineLoader
+                                anchors.fill: parent
+                                active: root.viewMode === "timeline"
+                                visible: active
+                                sourceComponent: Component {
+                                    ClipboardTimeline_UX { host: root; searchInput: searchField }
+                                }
+                            }
+                        }
+
+                        ClipboardInspector_UI {
+                            Layout.preferredWidth: 410
+                            Layout.fillHeight: true
+                            host: root
+                            searchInput: searchField
+                        }
+                    }
+
+                    // === BOTTOM BAR (36px) ===
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 36
+                        color: "#1b120c"
+
+                        Rectangle {
+                            anchors.top: parent.top
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            height: 2
+                            color: "#6e4f23"
+                        }
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 12
+                            anchors.rightMargin: 12
+                            spacing: 12
+
+                            Row {
+                                spacing: 12
+                                Repeater {
+                                    model: root.hotkeyHints
+                                    Text {
+                                        required property string modelData
+                                        readonly property bool lit: root.lastHotkey === modelData
+                                        text: modelData
+                                        textFormat: Text.PlainText
+                                        renderType: Text.QtRendering
+                                        font.family: root.fontMono
+                                        font.pixelSize: 10
+                                        font.bold: lit
+                                        color: lit ? "#f0b64d" : "#a89275"
+                                    }
+                                }
+                            }
+
+                            Item { Layout.fillWidth: true }
+
+                            Row {
+                                spacing: 5
+
+                                Repeater {
+                                    model: [
+                                        { id: "timeline",  label: "TIMELINE" },
+                                        { id: "dopesheet", label: "DOPESHEET" },
+                                        { id: "skillweb",  label: "SKILL WEB" }
+                                    ]
+                                    Rectangle {
+                                        id: modeBtn
+                                        required property var modelData
+                                        readonly property bool active: root.viewMode === modelData.id
+                                        width: Math.round(mbTxt.implicitWidth + 18)
+                                        height: 24
+                                        color: active ? "#649c4f" : "#38271b"
+                                        border.width: 1
+                                        border.color: active ? "#f3e8d0" : "#6e4f23"
+
+                                        Text {
+                                            id: mbTxt
+                                            anchors.centerIn: parent
+                                            text: modeBtn.modelData.label
+                                            textFormat: Text.PlainText
+                                            renderType: Text.QtRendering
+                                            font.family: root.fontMono
+                                            font.pixelSize: 10
+                                            font.bold: true
+                                            color: modeBtn.active ? "#0e1f09" : "#cbb894"
+                                        }
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: {
+                                                root.setViewMode(modeBtn.modelData.id);
+                                                searchField.forceActiveFocus();
+                                            }
                                         }
                                     }
                                 }
 
-                                Text {
-                                    anchors.fill: parent
-                                    horizontalAlignment: Text.AlignHCenter
-                                    verticalAlignment: Text.AlignVCenter
-                                    visible: !binCell.isImg
-                                    text: binCell.modelData._subUpper || "TXT"
-                                    textFormat: Text.PlainText
-                                    font.family: root.fontMono
-                                    font.pixelSize: root.fs10
-                                    font.bold: true
-                                    color: binCell.isSel ? root.cAccent : root.cSubtext
-                                }
-                            }
+                                // 2-click armed CLEAR button
+                                Rectangle {
+                                    width: Math.round(clrTxt.implicitWidth + 18)
+                                    height: 24
+                                    color: root.confirmClearPending ? "#b34532" : "#38271b"
+                                    border.width: 1
+                                    border.color: "#b34532"
 
-                            ColumnLayout {
-                                Layout.fillWidth: true
-                                Layout.fillHeight: true
-                                spacing: 4
-
-                                RowLayout {
-                                    Layout.fillWidth: true
                                     Text {
-                                        text: (binCell.isImg ? "V1 // PNG" : "T1 // TXT") + " · " + (binCell.modelData.timestamp || "")
+                                        id: clrTxt
+                                        anchors.centerIn: parent
+                                        text: root.confirmClearPending ? "CONFIRM?" : "CLEAR"
                                         textFormat: Text.PlainText
+                                        renderType: Text.QtRendering
                                         font.family: root.fontMono
-                                        font.pixelSize: root.fs9
+                                        font.pixelSize: 10
                                         font.bold: true
-                                        color: binCell.isSel ? root.cAccent : root.cSubtext
+                                        color: root.confirmClearPending ? "#f3e8d0" : "#f3a195"
                                     }
-                                    Item { Layout.fillWidth: true }
-                                    Text {
-                                        visible: Boolean(binCell.modelData.pinned)
-                                        text: "◆"
-                                        textFormat: Text.PlainText
-                                        font.family: root.fontMono
-                                        font.pixelSize: root.fs11
-                                        color: root.cGold
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: root.requestClearUnpinned()
                                     }
                                 }
-
-                                Text {
-                                    Layout.fillWidth: true
-                                    Layout.fillHeight: true
-                                    text: binCell.isImg
-                                          ? (binCell.modelData.width > 0 ? (binCell.modelData.width + "x" + binCell.modelData.height + " Screenshot") : "Clipboard Image")
-                                          : (binCell.modelData._preview || "")
-                                    textFormat: Text.PlainText
-                                    font.family: root.fontMono
-                                    font.pixelSize: root.fs11
-                                    color: binCell.isSel ? root.cText : root.cSubtext
-                                    wrapMode: Text.WordWrap
-                                    maximumLineCount: 3
-                                    elide: Text.ElideRight
-                                }
-                            }
-                        }
-
-                        MouseArea {
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onEntered: root.selectedIndex = binCell.index
-                            onClicked: {
-                                if (binCell.isSel) root.activateCurrentItem(false);
-                                else root.selectedIndex = binCell.index;
-                                if (transportBar && transportBar.searchInput) transportBar.searchInput.forceActiveFocus();
                             }
                         }
                     }
                 }
-            }
-        }
-    }
-
-    Loader {
-        id: clipboardStyleOverlayLoader
-        property bool keepAlive: false
-        active: (typeof Theme !== "undefined" && Theme.styleEditorOpen) || keepAlive
-        source: active ? Qt.resolvedUrl("../../../../components/Settings/ComponentStyleOverlay_UI.qml") : ""
-    }
-    Connections {
-        target: typeof Theme !== "undefined" ? Theme : null
-        ignoreUnknownSignals: true
-        function onStyleEditorOpenChanged(): void {
-            if (typeof Theme !== "undefined" && Theme.styleEditorOpen) {
-                clipboardStyleUnloadTimer.stop();
-                clipboardStyleOverlayLoader.keepAlive = true;
-            } else {
-                clipboardStyleUnloadTimer.interval = 450;
-                clipboardStyleUnloadTimer.restart();
-            }
-        }
-    }
-    Timer {
-        id: clipboardStyleUnloadTimer
-        interval: 450
-        onTriggered: {
-            if (typeof Theme !== "undefined" && Theme.styleEditorOpen) return;
-            if (clipboardStyleOverlayLoader.item && clipboardStyleOverlayLoader.item.windowOpacity > 0.01) {
-                interval = 100;
-                restart();
-            } else {
-                interval = 450;
-                clipboardStyleOverlayLoader.keepAlive = false;
             }
         }
     }

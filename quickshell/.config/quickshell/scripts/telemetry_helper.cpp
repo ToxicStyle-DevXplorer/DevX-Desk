@@ -24,9 +24,11 @@
 #include <poll.h>
 #include <string>
 #include <string_view>
+#include <sys/resource.h>
 #include <sys/statvfs.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include <unordered_map>
 #include <vector>
 
 namespace fs = std::filesystem;
@@ -282,7 +284,11 @@ struct TelemetryCollector {
 
     // Cached static /sys & /proc paths
     std::string kernel_short = "linux";
+    std::string cpu_model_short = "CPU";
+    int n_cpus = 1;
+    long clk_tck = 100;
     uint64_t page_size_kb = 4;
+    uint64_t mem_total_kb = 1;
     std::string amdgpu_temp_path;
     std::string amdgpu_power_path;
     std::string nvme_temp_path;
@@ -311,17 +317,83 @@ struct TelemetryCollector {
     std::string last_net_rx_rate = "0K/s";
     std::string last_net_tx_rate = "0K/s";
 
+    // Per-process delta state for Cavern Bestiary
+    std::unordered_map<int, uint64_t> prev_proc_jiffies;
+    uint64_t prev_proc_total_cpu = 0;
+
     TelemetryCollector() {
         buf.reserve(32768);
         small_buf.reserve(1024);
         long ps = ::sysconf(_SC_PAGESIZE);
         if (ps > 0) page_size_kb = static_cast<uint64_t>(ps) / 1024ULL;
+        long ct = ::sysconf(_SC_CLK_TCK);
+        if (ct > 0) clk_tck = ct;
+        long nc = ::sysconf(_SC_NPROCESSORS_ONLN);
+        if (nc > 0) n_cpus = static_cast<int>(nc);
         discover_static_paths();
+        discover_cpu_model();
+    }
+
+    void discover_cpu_model() {
+        std::string info;
+        if (read_file_into("/proc/cpuinfo", info, 16384)) {
+            size_t pos = info.find("model name");
+            if (pos != std::string::npos) {
+                size_t col = info.find(':', pos);
+                size_t nl = info.find('\n', pos);
+                if (col != std::string::npos && nl != std::string::npos && nl > col) {
+                    std::string raw(trim_sv(std::string_view(info.data() + col + 1, nl - col - 1)));
+                    // Shorten cleanly (e.g. "AMD Ryzen 7 7840HS..." -> "RYZEN 7")
+                    std::string up;
+                    up.reserve(raw.size());
+                    for (char c : raw) up.push_back(static_cast<char>(std::toupper(static_cast<unsigned char>(c))));
+                    size_t ry = up.find("RYZEN ");
+                    size_t co = up.find("CORE(TM) ");
+                    if (ry != std::string::npos) {
+                        cpu_model_short = up.substr(ry, std::min<size_t>(7, up.size() - ry));
+                    } else if (co != std::string::npos) {
+                        size_t st = co + 9;
+                        size_t sp = up.find(' ', st);
+                        cpu_model_short = "CORE " + up.substr(st, sp == std::string::npos ? 8 : std::min<size_t>(8, sp - st));
+                    } else {
+                        size_t sp = up.find(' ');
+                        cpu_model_short = up.substr(0, sp == std::string::npos ? std::min<size_t>(12, up.size()) : std::min<size_t>(12, sp));
+                    }
+                }
+            }
+        }
+        std::string mem;
+        if (read_file_into("/proc/meminfo", mem, 4096)) {
+            size_t p = mem.find("MemTotal:");
+            if (p != std::string::npos) {
+                size_t q = p + 9;
+                while (q < mem.size() && (mem[q] == ' ' || mem[q] == '\t')) ++q;
+                uint64_t kb = 0;
+                if (parse_u64(std::string_view(mem.data() + q, std::min<size_t>(16, mem.size() - q)), kb) && kb > 0) {
+                    mem_total_kb = kb;
+                }
+            }
+        }
+    }
+
+    static std::string fmt_proc_uptime(int64_t sec) {
+        if (sec < 0) sec = 0;
+        int64_t d = sec / 86400;
+        int64_t h = (sec % 86400) / 3600;
+        int64_t m = (sec % 3600) / 60;
+        int64_t s = sec % 60;
+        char b[32];
+        if (d > 0) std::snprintf(b, sizeof(b), "%lldd %02lldh", (long long)d, (long long)h);
+        else if (h > 0) std::snprintf(b, sizeof(b), "%02lldh %02lldm", (long long)h, (long long)m);
+        else std::snprintf(b, sizeof(b), "%02lldm %02llds", (long long)m, (long long)s);
+        return std::string(b);
     }
 
     void reset_deltas() {
         has_prev_disk = false;
         has_prev_net = false;
+        prev_proc_jiffies.clear();
+        prev_proc_total_cpu = 0;
     }
 
     void discover_static_paths() {
@@ -827,6 +899,165 @@ struct TelemetryCollector {
         return out;
     }
 
+    json collect_procs(int limit = 24) {
+        // Total CPU jiffies from first line of /proc/stat
+        uint64_t total_cpu = 0;
+        if (read_file_into("/proc/stat", buf, 8192)) {
+            size_t nl = buf.find('\n');
+            std::string_view line(buf.data(), nl == std::string::npos ? buf.size() : nl);
+            if (line.starts_with("cpu ")) {
+                size_t p = 4;
+                while (p < line.size()) {
+                    while (p < line.size() && line[p] == ' ') ++p;
+                    size_t e = p;
+                    while (e < line.size() && line[e] != ' ') ++e;
+                    uint64_t v = 0;
+                    if (e > p && parse_u64(line.substr(p, e - p), v)) total_cpu += v;
+                    p = e;
+                }
+            }
+        }
+        uint64_t delta_total = (prev_proc_total_cpu > 0 && total_cpu > prev_proc_total_cpu)
+                               ? (total_cpu - prev_proc_total_cpu) : 0;
+
+        double sys_uptime = 0.0;
+        if (read_file_into("/proc/uptime", small_buf, 128)) {
+            parse_double_fast(small_buf, sys_uptime);
+        }
+
+        struct BestiaryRow {
+            int pid = 0;
+            std::string name;
+            std::string state = "S";
+            double cpu = 0.0;
+            double ram_mb = 0.0;
+            double ram_pct = 0.0;
+            int threads = 1;
+            int nice_val = 0;
+            std::string uptime;
+            double score = 0.0;
+        };
+
+        std::vector<BestiaryRow> rows;
+        rows.reserve(128);
+        std::unordered_map<int, uint64_t> next_jiffies;
+        next_jiffies.reserve(256);
+        int total_procs = 0;
+
+        DIR* d = ::opendir("/proc");
+        if (d) {
+            struct dirent* ent = nullptr;
+            char path_buf[64];
+            std::string st_buf;
+            st_buf.reserve(1024);
+            while ((ent = ::readdir(d)) != nullptr) {
+                const char* fn = ent->d_name;
+                if (!fn[0] || !std::isdigit(static_cast<unsigned char>(fn[0]))) continue;
+                int64_t pid64 = 0;
+                if (!parse_i64(fn, pid64) || pid64 <= 0 || pid64 > 2147483647LL) continue;
+                int pid = static_cast<int>(pid64);
+                ++total_procs;
+
+                std::snprintf(path_buf, sizeof(path_buf), "/proc/%d/stat", pid);
+                if (!read_file_into(path_buf, st_buf, 2048)) continue;
+
+                size_t lp = st_buf.find('(');
+                size_t rp = st_buf.rfind(')');
+                if (lp == std::string::npos || rp == std::string::npos || rp <= lp || rp + 2 >= st_buf.size()) continue;
+
+                std::string comm = st_buf.substr(lp + 1, rp - lp - 1);
+                std::string_view rest(st_buf.data() + rp + 2, st_buf.size() - (rp + 2));
+
+                // Split fields after "<state> ..."
+                std::string_view f[24];
+                int fc = 0;
+                size_t p = 0;
+                while (p < rest.size() && fc < 24) {
+                    while (p < rest.size() && rest[p] == ' ') ++p;
+                    size_t e = p;
+                    while (e < rest.size() && rest[e] != ' ') ++e;
+                    if (e > p) f[fc++] = rest.substr(p, e - p);
+                    p = e;
+                }
+                if (fc < 22) continue;
+
+                uint64_t utime = 0, stime = 0, start_ticks = 0;
+                int64_t nice_v = 0, n_thr = 1, rss_pages = 0;
+                parse_u64(f[11], utime);
+                parse_u64(f[12], stime);
+                parse_i64(f[16], nice_v);
+                parse_i64(f[17], n_thr);
+                parse_u64(f[19], start_ticks);
+                parse_i64(f[21], rss_pages);
+                if (rss_pages < 0) rss_pages = 0;
+
+                uint64_t proc_j = utime + stime;
+                next_jiffies[pid] = proc_j;
+
+                double cpu_pct = 0.0;
+                if (delta_total > 0) {
+                    auto it = prev_proc_jiffies.find(pid);
+                    if (it != prev_proc_jiffies.end() && proc_j >= it->second) {
+                        cpu_pct = (static_cast<double>(proc_j - it->second) * 100.0) / static_cast<double>(delta_total);
+                        cpu_pct = std::clamp(std::round(cpu_pct * 10.0) / 10.0, 0.0, 100.0);
+                    }
+                }
+
+                double ram_kb = static_cast<double>(rss_pages) * static_cast<double>(page_size_kb);
+                if (ram_kb <= 0.0 && cpu_pct < 0.05) continue;
+
+                double ram_mb = ram_kb / 1024.0;
+                double ram_pct = (mem_total_kb > 0) ? (ram_kb * 100.0 / static_cast<double>(mem_total_kb)) : 0.0;
+                int64_t up_sec = static_cast<int64_t>(sys_uptime) - (clk_tck > 0 ? static_cast<int64_t>(start_ticks / static_cast<uint64_t>(clk_tck)) : 0);
+
+                BestiaryRow row;
+                row.pid = pid;
+                row.name = std::move(comm);
+                row.state = std::string(f[0].substr(0, 1));
+                row.cpu = cpu_pct;
+                row.ram_mb = std::round(ram_mb * 10.0) / 10.0;
+                row.ram_pct = std::round(ram_pct * 10.0) / 10.0;
+                row.threads = static_cast<int>(std::max<int64_t>(1, n_thr));
+                row.nice_val = static_cast<int>(nice_v);
+                row.uptime = fmt_proc_uptime(up_sec);
+                row.score = cpu_pct * 3.5 + ram_pct * 2.0;
+                rows.push_back(std::move(row));
+            }
+            ::closedir(d);
+        }
+
+        prev_proc_jiffies = std::move(next_jiffies);
+        prev_proc_total_cpu = total_cpu;
+
+        size_t take = std::min(rows.size(), static_cast<size_t>(std::max(1, limit)));
+        std::partial_sort(rows.begin(), rows.begin() + take, rows.end(),
+                          [](const BestiaryRow& a, const BestiaryRow& b) { return a.score > b.score; });
+
+        json arr = json::array();
+        for (size_t i = 0; i < take; ++i) {
+            const auto& r = rows[i];
+            arr.push_back({
+                {"pid", r.pid},
+                {"name", r.name},
+                {"state", r.state},
+                {"cpu", r.cpu},
+                {"ramMb", r.ram_mb},
+                {"ramPct", r.ram_pct},
+                {"threads", r.threads},
+                {"nice", r.nice_val},
+                {"uptime", r.uptime}
+            });
+        }
+
+        return {
+            {"type", "procs"},
+            {"cpuModel", cpu_model_short},
+            {"cpuCores", n_cpus},
+            {"totalProcs", total_procs},
+            {"procs", std::move(arr)}
+        };
+    }
+
     json collect_slow() {
         json out;
         out["type"] = "slow";
@@ -1110,6 +1341,84 @@ json cmd_set_fan(const std::string& mode) {
     return {{"ok", true}, {"mode", mode}};
 }
 
+inline bool parse_strict_int(const char* s, int& out) {
+    if (!s || !*s) return false;
+    std::string_view sv(s);
+    int64_t v = 0;
+    auto res = std::from_chars(sv.data(), sv.data() + sv.size(), v);
+    if (res.ec != std::errc{} || res.ptr != sv.data() + sv.size()) return false;
+    if (v < -2147483648LL || v > 2147483647LL) return false;
+    out = static_cast<int>(v);
+    return true;
+}
+
+inline bool is_protected_pid(int pid) {
+    return pid <= 1 || pid == ::getpid() || pid == ::getppid();
+}
+
+json cmd_proc_inspect(int pid) {
+    if (is_protected_pid(pid)) return {{"ok", false}, {"error", "protected pid"}};
+    std::string pdir = "/proc/" + std::to_string(pid);
+    if (::access(pdir.c_str(), F_OK) != 0) return {{"ok", false}, {"error", "process exited"}};
+
+    std::string cmdline;
+    if (read_file_into((pdir + "/cmdline").c_str(), cmdline, 512)) {
+        for (char& c : cmdline) if (c == '\0') c = ' ';
+        cmdline = std::string(trim_sv(cmdline));
+        if (cmdline.size() > 240) cmdline.resize(240);
+    }
+
+    auto read_lnk = [](const std::string& p) -> std::string {
+        char b[PATH_MAX];
+        ssize_t n = ::readlink(p.c_str(), b, sizeof(b) - 1);
+        if (n <= 0) return "--";
+        b[n] = '\0';
+        return std::string(b);
+    };
+
+    int fd_cnt = 0;
+    DIR* fdd = ::opendir((pdir + "/fd").c_str());
+    if (fdd) {
+        while (::readdir(fdd) != nullptr) ++fd_cnt;
+        ::closedir(fdd);
+        fd_cnt = std::max(0, fd_cnt - 2);
+    }
+
+    return {
+        {"ok", true},
+        {"pid", pid},
+        {"cmdline", cmdline.empty() ? "--" : cmdline},
+        {"exe", read_lnk(pdir + "/exe")},
+        {"cwd", read_lnk(pdir + "/cwd")},
+        {"fds", fd_cnt}
+    };
+}
+
+json cmd_proc_renice(int pid, int nice_val) {
+    if (is_protected_pid(pid)) return {{"ok", false}, {"error", "protected pid"}};
+    nice_val = std::clamp(nice_val, 0, 19);
+    errno = 0;
+    if (::setpriority(PRIO_PROCESS, static_cast<id_t>(pid), nice_val) != 0) {
+        return {{"ok", false}, {"pid", pid}, {"error", std::strerror(errno)}};
+    }
+    return {{"ok", true}, {"pid", pid}, {"nice", nice_val}};
+}
+
+json cmd_proc_signal(int pid, const std::string& sig_name) {
+    if (is_protected_pid(pid)) return {{"ok", false}, {"error", "protected pid"}};
+    int sig = 0;
+    if (sig_name == "STOP") sig = SIGSTOP;
+    else if (sig_name == "CONT") sig = SIGCONT;
+    else if (sig_name == "TERM") sig = SIGTERM;
+    else if (sig_name == "KILL") sig = SIGKILL;
+    else return {{"ok", false}, {"error", "invalid signal"}};
+
+    if (::kill(pid, sig) != 0) {
+        return {{"ok", false}, {"pid", pid}, {"error", std::strerror(errno)}};
+    }
+    return {{"ok", true}, {"pid", pid}, {"signal", sig_name}};
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -1140,6 +1449,11 @@ int main(int argc, char** argv) {
                 s.push_back('\n');
                 std::fwrite(s.data(), 1, s.size(), stdout);
                 std::fflush(stdout);
+            } else if (sv == "procs") {
+                std::string s = col.collect_procs(24).dump(-1, ' ', false, json::error_handler_t::replace);
+                s.push_back('\n');
+                std::fwrite(s.data(), 1, s.size(), stdout);
+                std::fflush(stdout);
             }
         }
         return 0;
@@ -1155,6 +1469,49 @@ int main(int argc, char** argv) {
     if (cmd == "slow") {
         TelemetryCollector col;
         std::string s = col.collect_slow().dump();
+        s.push_back('\n');
+        std::fwrite(s.data(), 1, s.size(), stdout);
+        return 0;
+    }
+    if (cmd == "procs") {
+        TelemetryCollector col;
+        std::string s = col.collect_procs(24).dump(-1, ' ', false, json::error_handler_t::replace);
+        s.push_back('\n');
+        std::fwrite(s.data(), 1, s.size(), stdout);
+        return 0;
+    }
+    if (cmd == "proc-inspect" && argc >= 3) {
+        int pid = 0;
+        if (!parse_strict_int(argv[2], pid)) {
+            std::string e = "{\"ok\":false,\"error\":\"invalid pid\"}\n";
+            std::fwrite(e.data(), 1, e.size(), stdout);
+            return 1;
+        }
+        std::string s = cmd_proc_inspect(pid).dump(-1, ' ', false, json::error_handler_t::replace);
+        s.push_back('\n');
+        std::fwrite(s.data(), 1, s.size(), stdout);
+        return 0;
+    }
+    if (cmd == "proc-renice" && argc >= 4) {
+        int pid = 0, nv = 0;
+        if (!parse_strict_int(argv[2], pid) || !parse_strict_int(argv[3], nv)) {
+            std::string e = "{\"ok\":false,\"error\":\"invalid arguments\"}\n";
+            std::fwrite(e.data(), 1, e.size(), stdout);
+            return 1;
+        }
+        std::string s = cmd_proc_renice(pid, nv).dump(-1, ' ', false, json::error_handler_t::replace);
+        s.push_back('\n');
+        std::fwrite(s.data(), 1, s.size(), stdout);
+        return 0;
+    }
+    if (cmd == "proc-signal" && argc >= 4) {
+        int pid = 0;
+        if (!parse_strict_int(argv[2], pid)) {
+            std::string e = "{\"ok\":false,\"error\":\"invalid pid\"}\n";
+            std::fwrite(e.data(), 1, e.size(), stdout);
+            return 1;
+        }
+        std::string s = cmd_proc_signal(pid, argv[3]).dump(-1, ' ', false, json::error_handler_t::replace);
         s.push_back('\n');
         std::fwrite(s.data(), 1, s.size(), stdout);
         return 0;
