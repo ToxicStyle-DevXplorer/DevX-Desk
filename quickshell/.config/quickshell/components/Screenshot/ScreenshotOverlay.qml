@@ -590,7 +590,7 @@ Item {
         try {
             let d = pixelProbeLoader.item.readPixel(px, py);
             let r = d[0], g = d[1], b = d[2];
-            root.pickedHex = "#" + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1).toUpperCase();
+            root.pickedHex = "#" + Number((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1).toUpperCase();
             root.pickedColor = Qt.rgba(r / 255.0, g / 255.0, b / 255.0, 1.0);
         } catch (e) {}
     }

@@ -2,6 +2,7 @@
 #include <array>
 #include <atomic>
 #include <cerrno>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -144,6 +145,12 @@ CmdResult run_cmd(const std::vector<std::string>& args, int timeout_ms, bool cap
     CmdResult res;
     if (args.empty()) return res;
 
+    // Build argv BEFORE fork() so the child never calls malloc while worker threads may hold heap locks
+    std::vector<char*> argv;
+    argv.reserve(args.size() + 1);
+    for (const auto& a : args) argv.push_back(const_cast<char*>(a.c_str()));
+    argv.push_back(nullptr);
+
     int pipefd[2] = {-1, -1};
     if (capture_out && ::pipe2(pipefd, O_CLOEXEC) != 0) return res;
 
@@ -166,10 +173,6 @@ CmdResult run_cmd(const std::vector<std::string>& args, int timeout_ms, bool cap
             ::close(pipefd[0]);
             ::close(pipefd[1]);
         }
-        std::vector<char*> argv;
-        argv.reserve(args.size() + 1);
-        for (const auto& a : args) argv.push_back(const_cast<char*>(a.c_str()));
-        argv.push_back(nullptr);
         ::execvp(argv[0], argv.data());
         _exit(127);
     }
@@ -467,6 +470,255 @@ std::vector<std::string> extract_expressive_palette(const std::string& thumb_pat
     return pal;
 }
 
+struct AccentTriplet {
+    std::string color;
+    std::string dark;
+    std::string contrast;
+};
+
+struct Hsv { double h, s, v; };
+struct Hls { double h, l, s; };
+
+Hsv rgb_to_hsv_full(double r, double g, double b) {
+    double mx = std::max({r, g, b});
+    double mn = std::min({r, g, b});
+    double d = mx - mn;
+    double h = 0.0;
+    if (d > 1e-8) {
+        if (mx == r) h = std::fmod((g - b) / d + 6.0, 6.0) / 6.0;
+        else if (mx == g) h = ((b - r) / d + 2.0) / 6.0;
+        else h = ((r - g) / d + 4.0) / 6.0;
+    }
+    double s = (mx > 1e-8) ? (d / mx) : 0.0;
+    return {h, s, mx};
+}
+
+Hls rgb_to_hls_full(double r, double g, double b) {
+    double mx = std::max({r, g, b});
+    double mn = std::min({r, g, b});
+    double l = 0.5 * (mx + mn);
+    double d = mx - mn;
+    if (d < 1e-8) return {0.0, l, 0.0};
+    double s = (l <= 0.5) ? (d / (mx + mn)) : (d / (2.0 - mx - mn));
+    double h = 0.0;
+    if (mx == r) h = std::fmod((g - b) / d + 6.0, 6.0) / 6.0;
+    else if (mx == g) h = ((b - r) / d + 2.0) / 6.0;
+    else h = ((r - g) / d + 4.0) / 6.0;
+    return {h, l, s};
+}
+
+Rgb hls_to_rgb(double h, double l, double s) {
+    h = std::fmod(h + 10.0, 1.0);
+    auto hue2rgb = [](double p, double q, double t) -> double {
+        if (t < 0.0) t += 1.0;
+        if (t > 1.0) t -= 1.0;
+        if (t < 1.0 / 6.0) return p + (q - p) * 6.0 * t;
+        if (t < 1.0 / 2.0) return q;
+        if (t < 2.0 / 3.0) return p + (q - p) * (2.0 / 3.0 - t) * 6.0;
+        return p;
+    };
+    double r = l, g = l, b = l;
+    if (s > 1e-8) {
+        double q = (l < 0.5) ? (l * (1.0 + s)) : (l + s - l * s);
+        double p = 2.0 * l - q;
+        r = hue2rgb(p, q, h + 1.0 / 3.0);
+        g = hue2rgb(p, q, h);
+        b = hue2rgb(p, q, h - 1.0 / 3.0);
+    }
+    return {
+        static_cast<int>(std::lround(std::clamp(r, 0.0, 1.0) * 255.0)),
+        static_cast<int>(std::lround(std::clamp(g, 0.0, 1.0) * 255.0)),
+        static_cast<int>(std::lround(std::clamp(b, 0.0, 1.0) * 255.0))
+    };
+}
+
+std::string wcag_contrast_hex(const Rgb& c) {
+    auto lin = [](int ch) -> double {
+        double v = ch / 255.0;
+        return v <= 0.03928 ? (v / 12.92) : std::pow((v + 0.055) / 1.055, 2.4);
+    };
+    double lum = 0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b);
+    return lum > 0.179 ? "#09090b" : "#fafafa";
+}
+
+std::string human_size(int64_t bytes) {
+    double val = static_cast<double>(std::max<int64_t>(0, bytes));
+    static constexpr const char* kUnits[] = {"B", "KB", "MB", "GB"};
+    char buf[32];
+    for (int i = 0; i < 4; ++i) {
+        if (val < 1024.0 || i == 3) {
+            if (i == 0) std::snprintf(buf, sizeof(buf), "%lld B", static_cast<long long>(val));
+            else std::snprintf(buf, sizeof(buf), "%.1f %s", val, kUnits[i]);
+            return std::string(buf);
+        }
+        val /= 1024.0;
+    }
+    return std::to_string(bytes) + " B";
+}
+
+std::string to_upper_ascii(std::string_view sv) {
+    std::string out(sv);
+    for (char& c : out) if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
+    return out;
+}
+
+std::string clean_display_title(std::string_view stem_sv) {
+    auto normalize = [](std::string_view src) -> std::string {
+        std::string out;
+        out.reserve(src.size());
+        bool prev_us = true;
+        for (char c : src) {
+            if (c == ' ' || c == '-' || c == '_') {
+                if (!prev_us && !out.empty()) {
+                    out.push_back('_');
+                    prev_us = true;
+                }
+            } else {
+                if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
+                out.push_back(c);
+                prev_us = false;
+            }
+        }
+        while (!out.empty() && out.back() == '_') out.pop_back();
+        return out;
+    };
+
+    if (stem_sv.size() <= 20) {
+        std::string s = normalize(stem_sv);
+        return s.empty() ? "WALLPAPER" : s;
+    }
+
+    std::string low(stem_sv);
+    for (char& c : low) if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+
+    size_t cut_pos = stem_sv.size();
+    auto trim_marker = [&](std::string_view m) {
+        size_t p = low.find(m);
+        if (p != std::string::npos && p >= 4 && p < cut_pos) cut_pos = p;
+    };
+    trim_marker("uhdpaper.com");
+    trim_marker("wallhaven-");
+    trim_marker("wallhaven_");
+    trim_marker("-4k-wallpaper");
+    trim_marker("_4k_wallpaper");
+    trim_marker("-wallpaper");
+    trim_marker("_wallpaper");
+    trim_marker("-3840x2160");
+    trim_marker("_3840x2160");
+    trim_marker("-2560x1440");
+    trim_marker("_2560x1440");
+    trim_marker("-1920x1080");
+    trim_marker("_1920x1080");
+    trim_marker("-1920x1200");
+    trim_marker("_1920x1200");
+
+    std::string trimmed = std::string(stem_sv.substr(0, cut_pos));
+    while (!trimmed.empty() && (trimmed.back() == '-' || trimmed.back() == '_' || trimmed.back() == ' ')) {
+        trimmed.pop_back();
+    }
+    // Strip trailing numeric wallpaper ID like -25100 or _1920x1200
+    auto strip_trailing_digits = [](std::string& s) {
+        size_t end = s.size();
+        size_t p = end;
+        while (p > 0 && s[p - 1] >= '0' && s[p - 1] <= '9') --p;
+        size_t dlen = end - p;
+        if (dlen >= 4 && dlen <= 6 && p > 4 && (s[p - 1] == '-' || s[p - 1] == '_')) {
+            s.resize(p - 1);
+        }
+    };
+    strip_trailing_digits(trimmed);
+
+    std::string s = normalize(trimmed);
+    if (s.empty()) s = normalize(stem_sv);
+    if (s.size() > 22) {
+        std::string cut = s.substr(0, 22);
+        while (!cut.empty() && cut.back() == '_') cut.pop_back();
+        size_t us = cut.rfind('_');
+        if (us != std::string::npos && us >= 10) cut.resize(us);
+        s = cut.empty() ? s.substr(0, 22) : cut;
+    }
+    return s.empty() ? "WALLPAPER" : s;
+}
+
+AccentTriplet extract_dominant_accent(const std::string& thumb_path, const ToolsAvail& tools) {
+    static const AccentTriplet kMono{"#CBD5E1", "#475569", "#09090b"};
+    if (!tools.has_magick || thumb_path.empty()) return kMono;
+
+    CmdResult r = run_cmd({
+        "magick", thumb_path + "[0]",
+        "-resize", "96x96!", "-colorspace", "sRGB", "-depth", "8", "rgb:-"
+    }, 5000, true);
+
+    constexpr size_t kPixels = 96 * 96;
+    if (r.exit_code != 0 || r.out.size() < kPixels * 3) return kMono;
+
+    constexpr int kBins = 36;
+    std::array<double, kBins> b_w{}, b_cos{}, b_sin{}, b_s{}, b_l{};
+    size_t vivid_count = 0;
+
+    const auto* raw = reinterpret_cast<const uint8_t*>(r.out.data());
+    constexpr double kTwoPi = 6.28318530717958647692;
+    for (size_t i = 0; i < kPixels; ++i) {
+        double rf = raw[i * 3] / 255.0;
+        double gf = raw[i * 3 + 1] / 255.0;
+        double bf = raw[i * 3 + 2] / 255.0;
+        Hsv hsv = rgb_to_hsv_full(rf, gf, bf);
+        if (hsv.v < 0.22) continue;
+        if (hsv.v > 0.94 && hsv.s < 0.15) continue;
+        if (hsv.s < 0.20) continue;
+
+        ++vivid_count;
+        double w = std::pow(hsv.s, 1.6) * (0.5 + 0.5 * hsv.v);
+        int bi = static_cast<int>(hsv.h * kBins) % kBins;
+        double ang = hsv.h * kTwoPi;
+        Hls hls = rgb_to_hls_full(rf, gf, bf);
+
+        b_w[bi] += w;
+        b_cos[bi] += std::cos(ang) * w;
+        b_sin[bi] += std::sin(ang) * w;
+        b_s[bi] += hls.s * w;
+        b_l[bi] += hls.l * w;
+    }
+
+    if (vivid_count < (kPixels * 25) / 1000) return kMono;
+
+    int best_bin = 0;
+    double best_score = -1.0;
+    for (int i = 0; i < kBins; ++i) {
+        double sc = b_w[(i + kBins - 1) % kBins] * 0.55 + b_w[i] + b_w[(i + 1) % kBins] * 0.55;
+        if (sc > best_score) {
+            best_score = sc;
+            best_bin = i;
+        }
+    }
+
+    double w_sum = 0.0, cos_sum = 0.0, sin_sum = 0.0, s_sum = 0.0, l_sum = 0.0;
+    for (int d = -1; d <= 1; ++d) {
+        int j = (best_bin + d + kBins) % kBins;
+        w_sum += b_w[j];
+        cos_sum += b_cos[j];
+        sin_sum += b_sin[j];
+        s_sum += b_s[j];
+        l_sum += b_l[j];
+    }
+    if (w_sum <= 1e-6) return kMono;
+
+    double hue = std::fmod(std::atan2(sin_sum, cos_sum) / kTwoPi + 1.0, 1.0);
+    double ui_s = std::clamp(s_sum / w_sum, 0.48, 0.92);
+    double ui_l = std::clamp(l_sum / w_sum, 0.50, 0.70);
+    Rgb acc_rgb = hls_to_rgb(hue, ui_l, ui_s);
+
+    double dk_s = std::max(0.35, ui_s * 0.85);
+    double dk_l = std::max(0.20, ui_l * 0.42);
+    Rgb dk_rgb = hls_to_rgb(hue, dk_l, dk_s);
+
+    return {
+        rgb_to_hex(acc_rgb.r, acc_rgb.g, acc_rgb.b),
+        rgb_to_hex(dk_rgb.r, dk_rgb.g, dk_rgb.b),
+        wcag_contrast_hex(acc_rgb)
+    };
+}
+
 bool file_nonempty(const std::string& p) {
     struct stat st{};
     return ::stat(p.c_str(), &st) == 0 && st.st_size > 0;
@@ -486,6 +738,7 @@ int cmd_scan(int argc, char** argv) {
     static const std::unordered_set<std::string_view> kVidExts = {".mp4", ".mkv", ".webm", ".mov"};
 
     const fs::path cache_dir = fs::path(home_dir()) / ".cache" / "devx-wall-thumbs";
+    const fs::path meta_v3_path = fs::path(home_dir()) / ".cache" / "devx-wall-meta-v3.json";
     const fs::path meta_v2_path = fs::path(home_dir()) / ".cache" / "devx-wall-meta-v2.json";
     const fs::path legacy_index_path = cache_dir / "index.json";
     const fs::path public_index_path = fs::path(home_dir()) / ".cache" / "devx-wall-index.json";
@@ -493,9 +746,9 @@ int cmd_scan(int argc, char** argv) {
     std::error_code ec;
     fs::create_directories(cache_dir, ec);
 
-    // Load cached metadata (prefer v2, fallback to wall_analyzer.py v4 index)
+    // Load cached metadata (prefer v3, fallback to v2 / legacy v4)
     std::unordered_map<std::string, json> cached_by_path;
-    bool loaded_v2 = false;
+    bool loaded_v3 = false;
     auto load_cache = [&](const fs::path& p, int expect_ver) -> bool {
         std::ifstream ifs(p);
         if (!ifs) return false;
@@ -510,12 +763,15 @@ int cmd_scan(int argc, char** argv) {
         }
         return true;
     };
-    loaded_v2 = load_cache(meta_v2_path, 2);
-    if (!loaded_v2) load_cache(legacy_index_path, 4);
+    loaded_v3 = load_cache(meta_v3_path, 3);
+    if (!loaded_v3) {
+        if (!load_cache(meta_v2_path, 2)) load_cache(legacy_index_path, 4);
+    }
 
-    // Discover files up to depth 2
+    // Discover files up to depth 3 (supports categorized subfolders)
     struct FileJob {
         std::string path;
+        std::string category;
         bool in_live = false;
         bool is_video = false;
         int64_t mtime_ns = 0;
@@ -535,19 +791,26 @@ int cmd_scan(int argc, char** argv) {
 
         fs::recursive_directory_iterator it(root_dir, fs::directory_options::skip_permission_denied, ec);
         fs::recursive_directory_iterator end;
-        for (; !ec && it != end; it.increment(ec)) {
+        if (ec) { ec.clear(); continue; }
+        for (; it != end; it.increment(ec)) {
             if (ec) { ec.clear(); continue; }
             const fs::path p = it->path();
             const std::string fname = p.filename().string();
             if (fname.empty() || fname[0] == '.' || fname.find(".tmp.") != std::string::npos) {
-                if (it->is_directory(ec)) it.disable_recursion_pending();
+                std::error_code dir_ec;
+                if (it->is_directory(dir_ec)) it.disable_recursion_pending();
                 continue;
             }
-            if (it->is_directory(ec)) {
-                if (it.depth() >= 1) it.disable_recursion_pending();
+            std::error_code type_ec;
+            if (it->is_directory(type_ec)) {
+                if (it.depth() >= 2) it.disable_recursion_pending();
                 continue;
             }
-            if (!it->is_regular_file(ec) && !it->is_symlink(ec)) continue;
+            if (type_ec) continue;
+            bool is_reg = it->is_regular_file(type_ec);
+            if (type_ec) type_ec.clear();
+            bool is_sym = !is_reg && it->is_symlink(type_ec);
+            if (!is_reg && !is_sym) continue;
 
             std::string ext = to_lower_ascii(p.extension().string());
             bool is_vid = kVidExts.count(ext) > 0;
@@ -564,14 +827,20 @@ int cmd_scan(int argc, char** argv) {
             if (!seen_real.insert(key_real).second) continue;
 
             bool in_live = is_live_root;
-            if (!in_live) {
-                fs::path rel = fs::relative(p.parent_path(), root_dir, ec);
-                if (!ec && to_lower_ascii(rel.string()).find("live") != std::string::npos) in_live = true;
-                ec.clear();
+            std::string category;
+            fs::path rel = fs::relative(p.parent_path(), root_dir, ec);
+            if (!ec) {
+                std::string rel_str = rel.string();
+                if (rel_str != "." && !rel_str.empty()) {
+                    if (to_lower_ascii(rel_str).find("live") != std::string::npos) in_live = true;
+                    category = to_upper_ascii((*rel.begin()).string());
+                }
             }
+            ec.clear();
+            if (in_live) category = "LIVE";
 
             int64_t mtime_ns = static_cast<int64_t>(st.st_mtim.tv_sec) * 1000000000LL + static_cast<int64_t>(st.st_mtim.tv_nsec);
-            jobs.push_back({std::move(full_p), in_live, is_vid, mtime_ns, static_cast<int64_t>(st.st_size)});
+            jobs.push_back({std::move(full_p), std::move(category), in_live, is_vid, mtime_ns, static_cast<int64_t>(st.st_size)});
         }
     }
 
@@ -580,7 +849,7 @@ int cmd_scan(int argc, char** argv) {
     std::vector<json> results(jobs.size());
     std::vector<size_t> miss_indices;
     miss_indices.reserve(jobs.size());
-    bool meta_dirty = !loaded_v2;
+    bool meta_dirty = !loaded_v3;
 
     for (size_t i = 0; i < jobs.size(); ++i) {
         const auto& j = jobs[i];
@@ -592,8 +861,13 @@ int cmd_scan(int argc, char** argv) {
                 ce.value("mtime_ns", int64_t(-1)) == j.mtime_ns &&
                 ce.value("size", int64_t(-1)) == j.size &&
                 !tp.empty() && file_nonempty(tp) &&
-                (!j.is_video || ce.value("thumbVer", 0) >= 3) &&
+                ce.value("thumbVer", 0) >= 4 &&
                 ce.contains("palette") && ce["palette"].is_array() && !ce["palette"].empty() &&
+                ce.contains("accentColor") && ce["accentColor"].is_string() &&
+                ce.contains("accentDark") && ce["accentDark"].is_string() &&
+                ce.contains("accentContrast") && ce["accentContrast"].is_string() &&
+                ce.contains("displayTitle") && ce["displayTitle"].is_string() &&
+                ce.value("category", std::string("__NONE__")) == j.category &&
                 ce.contains("isLive")) {
                 json entry = ce;
                 if (!entry.contains("labPalette") || !entry["labPalette"].is_array()) {
@@ -707,11 +981,20 @@ int cmd_scan(int argc, char** argv) {
                             std::sscanf(idr.out.c_str(), "%d %d %d", &w, &h, &n_frames);
                             is_anim = n_frames > 1;
                         }
-                        run_cmd({
-                            "magick", job.path + "[0]", "-thumbnail", "400x250^",
-                            "-gravity", "center", "-extent", "400x250", "-quality", "82", thumb_p
+                        const std::string tmp_thumb = (cache_dir / (md5_hex(key_src) + ".tmp." + std::to_string(getpid()) + ".webp")).string();
+                        CmdResult mr = run_cmd({
+                            "magick", job.path + "[0]", "-auto-orient", "-thumbnail", "480x270^",
+                            "-gravity", "center", "-extent", "480x270", "-strip", "-quality", "86", tmp_thumb
                         }, 6000, false);
-                        broken = !file_nonempty(thumb_p);
+                        std::error_code mv_ec;
+                        if (mr.exit_code == 0 && file_nonempty(tmp_thumb)) {
+                            fs::rename(tmp_thumb, thumb_p, mv_ec);
+                            broken = static_cast<bool>(mv_ec);
+                            if (mv_ec) fs::remove(tmp_thumb, mv_ec);
+                        } else {
+                            fs::remove(tmp_thumb, mv_ec);
+                            broken = true;
+                        }
                     } else {
                         broken = true;
                     }
@@ -719,15 +1002,32 @@ int cmd_scan(int argc, char** argv) {
 
                 std::vector<std::string> pal = broken ? std::vector<std::string>{"#F43F5E"}
                                                       : extract_expressive_palette(thumb_p, tools);
+                AccentTriplet dom = broken ? AccentTriplet{"#F43F5E", "#5C1B26", "#fafafa"}
+                                           : extract_dominant_accent(thumb_p, tools);
                 json jpal = pal;
                 std::string final_thumb = (!broken && file_nonempty(thumb_p)) ? thumb_p : (job.is_video ? std::string("") : job.path);
+
+                fs::path jp(job.path);
+                std::string ext_up = jp.extension().string();
+                if (!ext_up.empty() && ext_up[0] == '.') ext_up.erase(0, 1);
+                ext_up = to_upper_ascii(ext_up);
+                std::string fname_up = to_upper_ascii(jp.filename().string());
+                std::string stem_str = jp.stem().string();
+                std::string title_up = to_upper_ascii(stem_str);
+                std::string display_title = clean_display_title(stem_str);
 
                 results[idx] = json{
                     {"path", job.path},
                     {"thumbPath", final_thumb},
-                    {"thumbVer", 3},
+                    {"thumbVer", 4},
                     {"mtime_ns", job.mtime_ns},
                     {"size", job.size},
+                    {"sizeHuman", human_size(job.size)},
+                    {"ext", ext_up},
+                    {"filename", fname_up},
+                    {"title", title_up},
+                    {"displayTitle", display_title},
+                    {"category", job.category},
                     {"w", w},
                     {"h", h},
                     {"isVideo", job.is_video},
@@ -736,7 +1036,10 @@ int cmd_scan(int argc, char** argv) {
                     {"broken", broken},
                     {"palette", jpal},
                     {"labPalette", palette_to_lab_json(jpal)},
-                    {"dominantAccent", pal.empty() ? "#7AA2F7" : pal[0]}
+                    {"accentColor", dom.color},
+                    {"accentDark", dom.dark},
+                    {"accentContrast", dom.contrast},
+                    {"dominantAccent", dom.color}
                 };
             }
         };
@@ -815,13 +1118,25 @@ int cmd_scan(int argc, char** argv) {
         });
     }
 
+    std::unordered_set<std::string> cat_set;
+    for (const auto& wp : results) {
+        if (!wp.is_object()) continue;
+        std::string c = wp.value("category", std::string());
+        if (!c.empty()) cat_set.insert(std::move(c));
+    }
+    std::vector<std::string> sorted_cats(cat_set.begin(), cat_set.end());
+    std::sort(sorted_cats.begin(), sorted_cats.end());
+    json jcats = json::array();
+    jcats.push_back("ALL");
+    for (const auto& c : sorted_cats) jcats.push_back(c);
+
     json jwalls = results;
-    json payload{{"wallpapers", jwalls}, {"filterClusters", jclusters}};
+    json payload{{"wallpapers", jwalls}, {"filterClusters", jclusters}, {"categories", jcats}};
     std::string out_str = payload.dump();
 
     if (meta_dirty || cached_by_path.size() != results.size()) {
-        json meta_obj{{"version", 2}, {"items", jwalls}};
-        atomic_write_file(meta_v2_path, meta_obj.dump());
+        json meta_obj{{"version", 3}, {"items", jwalls}};
+        atomic_write_file(meta_v3_path, meta_obj.dump());
     }
     atomic_write_file(public_index_path, out_str);
 

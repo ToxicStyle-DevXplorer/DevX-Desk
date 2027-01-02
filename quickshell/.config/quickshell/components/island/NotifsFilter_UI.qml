@@ -97,7 +97,7 @@ Item {
             return;
         }
 
-        let cnt = hist.count !== undefined ? hist.count : (hist.length || 0);
+        let cnt = hist.count !== undefined ? hist.count : 0;
         let filteredCount = 0;
         let firstTitle = "";
         let topItems = [];
@@ -119,7 +119,7 @@ Item {
 
             if (topItems.length < 3) {
                 topItems.push({
-                    nid: item.id !== undefined ? item.id : i,
+                    nid: item.notifId !== undefined ? item.notifId : (item.id !== undefined ? item.id : i),
                     appName: app,
                     glyph: appGlyph(app),
                     summary: summary,
@@ -162,19 +162,26 @@ Item {
 
     function dismissItem(nid: int): void {
         if (root.replyingNotifId === nid) root.replyingNotifId = -1;
-        if (NotifService.dismiss) {
-            NotifService.dismiss(nid);
-        } else if (NotifService.remove) {
-            NotifService.remove(nid);
+        if (typeof NotifService.dismissById === "function") {
+            NotifService.dismissById(nid);
+        }
+        if (NotifService.history) {
+            for (let i = NotifService.history.count - 1; i >= 0; i--) {
+                const h = NotifService.history.get(i);
+                if (h && h.notifId === nid) {
+                    NotifService.history.remove(i);
+                    break;
+                }
+            }
         }
         syncNotifs(true);
     }
 
     function clearAllNotifs(): void {
         root.replyingNotifId = -1;
-        if (NotifService.clearAll) {
-            NotifService.clearAll();
-        } else if (NotifService.history && NotifService.history.clear) {
+        if (typeof NotifService.clearHistory === "function") {
+            NotifService.clearHistory();
+        } else if (NotifService.history && typeof NotifService.history.clear === "function") {
             NotifService.history.clear();
         }
         visibleNotifsModel.clear();

@@ -12,7 +12,11 @@ POS="${DEVX_TRANSITION_POS:-0.5,0.5}"
 DURATION="${DEVX_TRANSITION_DURATION:-0.45}"
 FPS="${DEVX_TRANSITION_FPS:-144}"
 OUT_FLAG=()
-[ -n "$DEVX_MONITOR" ] && OUT_FLAG=(-o "$DEVX_MONITOR")
+TARGET_MON="ALL"
+if [ -n "$DEVX_MONITOR" ] && [ "$DEVX_MONITOR" != "ALL" ]; then
+    OUT_FLAG=(-o "$DEVX_MONITOR")
+    TARGET_MON="$DEVX_MONITOR"
+fi
 
 SCHEME="${DEVX_MATUGEN_TYPE:-scheme-tonal-spot}"
 MODE="${DEVX_MATUGEN_MODE:-dark}"
@@ -21,7 +25,6 @@ ONLY_MATUGEN="${DEVX_ONLY_MATUGEN:-0}"
 SKIP_MATUGEN="${DEVX_SKIP_MATUGEN:-0}"
 FORCE_WALL="${DEVX_FORCE_WALL:-0}"
 MONOCHROME="${DEVX_MONOCHROME:-0}"
-TARGET_MON="${DEVX_MONITOR:-ALL}"
 
 EXT="${WALL##*.}"
 EXT_LOWER=$(printf '%s' "$EXT" | tr '[:upper:]' '[:lower:]')
@@ -108,8 +111,8 @@ if [ "$ONLY_MATUGEN" != "1" ]; then
                 rm -f "$MPV_SOCK"
 
                 MPV_OPTS="no-audio --loop-file=inf --loop-playlist=inf --panscan=1.0 --keepaspect=yes --video-unscaled=no --no-osc --no-osd-bar --no-input-default-bindings --background=color --background-color=#000000 --hwdec=auto-safe --input-ipc-server=$MPV_SOCK"
-                mpvpaper -f -l background -o "$MPV_OPTS" "$TARGET_MON" "$WALL" 9>&- >/dev/null 2>&1 || \
-                    mpvpaper -l background -o "$MPV_OPTS" "$TARGET_MON" "$WALL" 9>&- >/dev/null 2>&1 &
+                mpvpaper -f -l background -o "$MPV_OPTS" "$TARGET_MON" "$WALL" 9>&- </dev/null >/dev/null 2>&1 || \
+                    mpvpaper -l background -o "$MPV_OPTS" "$TARGET_MON" "$WALL" 9>&- </dev/null >/dev/null 2>&1 &
                 if [ -x "$HOME/.config/quickshell/scripts/island_helper" ]; then
                     (sleep 0.35 && "$HOME/.config/quickshell/scripts/island_helper" --mpvpaper-pause auto) 9>&- >/dev/null 2>&1 &
                 fi
@@ -120,38 +123,52 @@ if [ "$ONLY_MATUGEN" != "1" ]; then
             stop_proc_wait swaybg
             stop_proc_wait hyprpaper
             if ! pgrep -x awww-daemon >/dev/null; then
-                awww-daemon 9>&- >/dev/null 2>&1 &
+                awww-daemon 9>&- </dev/null >/dev/null 2>&1 &
                 for _ in $(seq 1 30); do awww query >/dev/null 2>&1 && break; sleep 0.05; done
             fi
-            awww img "$WALL" "${OUT_FLAG[@]}" \
-                --resize crop \
-                --fill-color 000000 \
-                --transition-type "$TRANSITION" \
-                --transition-pos "$POS" \
-                --transition-duration "$DURATION" \
-                --transition-fps "$FPS"
+            if [ "$TRANSITION" = "none" ]; then
+                awww img "$WALL" "${OUT_FLAG[@]}" \
+                    --resize crop \
+                    --fill-color 000000 \
+                    --transition-type none
+            else
+                awww img "$WALL" "${OUT_FLAG[@]}" \
+                    --resize crop \
+                    --fill-color 000000 \
+                    --transition-type "$TRANSITION" \
+                    --transition-pos "$POS" \
+                    --transition-duration "$DURATION" \
+                    --transition-fps "$FPS"
+            fi
         elif command -v swww >/dev/null 2>&1; then
             stop_proc_wait mpvpaper
             rm -f "$MPV_SOCK"
             stop_proc_wait swaybg
             stop_proc_wait hyprpaper
             if ! pgrep -x swww-daemon >/dev/null; then
-                swww-daemon 9>&- >/dev/null 2>&1 &
+                swww-daemon 9>&- </dev/null >/dev/null 2>&1 &
                 for _ in $(seq 1 30); do swww query >/dev/null 2>&1 && break; sleep 0.05; done
             fi
-            swww img "$WALL" "${OUT_FLAG[@]}" \
-                --resize crop \
-                --fill-color 000000 \
-                --transition-type "$TRANSITION" \
-                --transition-pos "$POS" \
-                --transition-duration "$DURATION" \
-                --transition-fps "$FPS"
+            if [ "$TRANSITION" = "none" ]; then
+                swww img "$WALL" "${OUT_FLAG[@]}" \
+                    --resize crop \
+                    --fill-color 000000 \
+                    --transition-type none
+            else
+                swww img "$WALL" "${OUT_FLAG[@]}" \
+                    --resize crop \
+                    --fill-color 000000 \
+                    --transition-type "$TRANSITION" \
+                    --transition-pos "$POS" \
+                    --transition-duration "$DURATION" \
+                    --transition-fps "$FPS"
+            fi
         elif command -v swaybg >/dev/null 2>&1; then
             stop_proc_wait mpvpaper
             rm -f "$MPV_SOCK"
             stop_proc_wait hyprpaper
             OLD_PIDS=$(pgrep -x swaybg)
-            swaybg -i "$WALL" -m fill -c "#000000" >/dev/null 2>&1 &
+            swaybg -i "$WALL" -m fill -c "#000000" 9>&- </dev/null >/dev/null 2>&1 &
             sleep 0.15
             [ -n "$OLD_PIDS" ] && kill $OLD_PIDS 2>/dev/null || true
         elif command -v hyprpaper >/dev/null 2>&1; then
@@ -159,13 +176,13 @@ if [ "$ONLY_MATUGEN" != "1" ]; then
             rm -f "$MPV_SOCK"
             stop_proc_wait swaybg
             mkdir -p ~/.config/hypr
-            if [ -n "$DEVX_MONITOR" ]; then
-                printf "preload = %s\nwallpaper = %s,cover:%s\n" "$WALL" "$DEVX_MONITOR" "$WALL" > ~/.config/hypr/hyprpaper.conf
+            if [ "$TARGET_MON" != "ALL" ]; then
+                printf "preload = %s\nwallpaper = %s,cover:%s\n" "$WALL" "$TARGET_MON" "$WALL" > ~/.config/hypr/hyprpaper.conf
             else
                 printf "preload = %s\nwallpaper = ,cover:%s\n" "$WALL" "$WALL" > ~/.config/hypr/hyprpaper.conf
             fi
             stop_proc_wait hyprpaper
-            hyprpaper >/dev/null 2>&1 &
+            hyprpaper 9>&- </dev/null >/dev/null 2>&1 &
         fi
     fi
 
@@ -245,10 +262,14 @@ run_post_tasks() {
         pkill -USR1 -x kitty 2>/dev/null || true
         pkill -USR1 -x cava 2>/dev/null || true
     fi
+
+    if [ "$ONLY_MATUGEN" = "1" ] && [ -n "$static_img" ] && [[ "$static_img" == */devx-matugen-frame.*.webp ]]; then
+        rm -f "$static_img"
+    fi
 }
 
 if [ "$ONLY_MATUGEN" = "1" ]; then
     run_post_tasks
 else
-    (run_post_tasks) >/dev/null 2>&1 &
+    (run_post_tasks) </dev/null >/dev/null 2>&1 &
 fi

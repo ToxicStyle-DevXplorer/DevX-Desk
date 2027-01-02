@@ -248,6 +248,7 @@ Rectangle {
                     }
 
                     Row {
+                        id: rxBarsRow
                         spacing: 2
                         readonly property real mx: Math.max(1024, Number(host._histMaxV || 1024))
                         readonly property int lit: host.rxBps > 0 ? Math.max(1, Math.min(8, Math.round((host.rxBps / mx) * 8))) : 0
@@ -257,7 +258,7 @@ Rectangle {
                                 required property int index
                                 width: 4
                                 height: 8
-                                color: index < parent.lit
+                                color: index < rxBarsRow.lit
                                        ? (index >= 6 ? "#D8C84A" : (index >= 3 ? "#72B84C" : "#4E8232"))
                                        : "#D5C39F"
                             }
@@ -293,6 +294,7 @@ Rectangle {
                     }
 
                     Row {
+                        id: txBarsRow
                         spacing: 2
                         readonly property real mx: Math.max(1024, Number(host._histMaxV || 1024))
                         readonly property int lit: host.txBps > 0 ? Math.max(1, Math.min(8, Math.round((host.txBps / mx) * 8))) : 0
@@ -302,7 +304,7 @@ Rectangle {
                                 required property int index
                                 width: 4
                                 height: 8
-                                color: index < parent.lit
+                                color: index < txBarsRow.lit
                                        ? (index >= 6 ? "#F5D06A" : (index >= 3 ? "#DC822C" : "#A34E1D"))
                                        : "#D5C39F"
                             }

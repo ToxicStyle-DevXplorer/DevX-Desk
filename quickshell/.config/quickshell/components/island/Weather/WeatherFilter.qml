@@ -38,9 +38,25 @@ Item {
         }
     }
 
+    property bool _destroyed: false
+    property var _activeXhrs: []
+
     Component.onDestruction: {
+        _destroyed = true;
         weatherRefreshTimer.stop();
         astroTickTimer.stop();
+        const pending = _activeXhrs.slice();
+        _activeXhrs = [];
+        for (let i = 0; i < pending.length; i++) {
+            const x = pending[i];
+            if (!x) continue;
+            try {
+                x.onreadystatechange = null;
+                x.ontimeout = null;
+                x.onerror = null;
+                x.abort();
+            } catch (e) {}
+        }
     }
 
     // --- Настройки координат и провайдера ---
@@ -241,13 +257,23 @@ Item {
         }
     }
 
+    function _releaseXhr(xhr): void {
+        if (!root || _destroyed || !Array.isArray(_activeXhrs)) return;
+        const idx = _activeXhrs.indexOf(xhr);
+        if (idx >= 0) _activeXhrs.splice(idx, 1);
+    }
+
     function xhrGetJson(url: string, timeoutMs: int, onDone): void {
+        if (!root || _destroyed) return;
         let xhr = new XMLHttpRequest();
         let settled = false;
+        _activeXhrs.push(xhr);
         xhr.timeout = timeoutMs;
         xhr.onreadystatechange = function() {
             if (xhr.readyState !== XMLHttpRequest.DONE || settled) return;
             settled = true;
+            if (!root || root._destroyed) return;
+            root._releaseXhr(xhr);
             if (xhr.status >= 200 && xhr.status < 300) {
                 try {
                     onDone(null, JSON.parse(xhr.responseText));
@@ -261,11 +287,15 @@ Item {
         xhr.ontimeout = function() {
             if (settled) return;
             settled = true;
+            if (!root || root._destroyed) return;
+            root._releaseXhr(xhr);
             onDone(new Error("Timeout"), null);
         };
         xhr.onerror = function() {
             if (settled) return;
             settled = true;
+            if (!root || root._destroyed) return;
+            root._releaseXhr(xhr);
             onDone(new Error("Network error"), null);
         };
         xhr.open("GET", url, true);
@@ -498,7 +528,7 @@ Item {
         const prov = root.currentProvider;
 
         function finish(err, payload) {
-            if (gen !== root._fetchGeneration) return;
+            if (!root || root._destroyed || gen !== root._fetchGeneration) return;
             root.isRefreshing = false;
             if (!err && payload) {
                 root.applyWeatherPayload(payload);
@@ -511,6 +541,7 @@ Item {
 
         if (prov === "wttr.in") {
             root.fetchWttrBundle(function(err, data) {
+                if (!root || root._destroyed) return;
                 if (!err && data) finish(null, data);
                 else root.fetchOpenMeteoBundle("", finish);
             });
@@ -518,6 +549,7 @@ Item {
             fetchOpenMeteoBundle("&models=ecmwf_ifs025", finish);
         } else {
             fetchOpenMeteoBundle("", function(err, data) {
+                if (!root || root._destroyed) return;
                 if (!err && data) finish(null, data);
                 else root.fetchWttrBundle(finish);
             });

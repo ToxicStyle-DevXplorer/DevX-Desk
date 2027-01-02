@@ -194,9 +194,13 @@ PanelWindow {
 
     function parentDir(p: string): string {
         if (!p) return Quickshell.env("HOME");
-        if (p.indexOf("~/") === 0) p = Quickshell.env("HOME") + p.slice(1);
-        const idx = p.lastIndexOf("/");
-        return idx > 0 ? p.slice(0, idx) : "/";
+        let s = String(p);
+        if (s === "~") return Quickshell.env("HOME");
+        if (s.indexOf("~/") === 0) s = Quickshell.env("HOME") + s.slice(1);
+        while (s.length > 1 && s.charAt(s.length - 1) === "/") s = s.slice(0, -1);
+        const idx = s.lastIndexOf("/");
+        if (idx < 0) return Quickshell.env("HOME");
+        return idx > 0 ? s.slice(0, idx) : "/";
     }
 
     function savingsLabel(): string {

@@ -673,7 +673,7 @@ PanelWindow {
                         if (powerWindow.powerCfgLoaded) {
                             if (!powerWindow.coffeeShouldInhibit && powerWindow._externalCoffeeAlive) {
                                 if (!coffeeCleanupProc.running) coffeeCleanupProc.running = true;
-                            } else if (powerWindow.coffeeShouldInhibit && !powerWindow.coffeeInhibitProc.running && !powerWindow._coffeeRestartPending) {
+                            } else if (powerWindow.coffeeShouldInhibit && !coffeeInhibitProc.running && !powerWindow._coffeeRestartPending) {
                                 powerWindow.syncCoffeeInhibitor();
                             }
                         }

@@ -367,7 +367,7 @@ PanelWindow {
         }
 
         if (SystemState.torrentActiveCount > 0 && !feedsFilter.torrentPaused && currentModeIndex !== 8) {
-            let tp = Number(SystemState.torrentProgress);
+            let tp = Number(SystemState["torrentProgress"] !== undefined ? SystemState["torrentProgress"] : 0);
             return {
                 active: true,
                 icon: "󰇚",
@@ -813,7 +813,7 @@ PanelWindow {
             if (islandWindow.transientBurstActive) {
                 islandWindow.transientBurstActive = false;
             } else if (islandWindow.rightPillState.targetIdx === 1) {
-                SystemState.playPause();
+                SystemState.togglePlayPause();
             }
         }
 

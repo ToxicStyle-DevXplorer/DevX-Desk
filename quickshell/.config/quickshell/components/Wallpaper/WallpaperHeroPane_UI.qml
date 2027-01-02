@@ -1,511 +1,749 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Layouts
 import QtQuick.Effects
+import QtQuick.Shapes
 import "../../theme"
 
-Rectangle {
-    id: heroPane
+Item {
+    id: stage
     required property var wall
-    Layout.preferredWidth: 380
-    Layout.fillHeight: true
-    radius: wall.rad18
-    color: wall.cCard85
-    border.width: 1
-    border.color: wall.cBorder
+    clip: true
 
-    ColumnLayout {
+    // ~14 degree diagonal split line geometry
+    readonly property real diagTan: Math.tan(14.0 * Math.PI / 180.0)
+    readonly property real dx: diagTan * height * 0.5
+    readonly property real splitTopX: width * 0.5 + dx
+    readonly property real splitBotX: width * 0.5 - dx
+
+    function makeRng(seedVal: int): var {
+        let s = seedVal >>> 0;
+        return function() {
+            s += 0x6D2B79F5;
+            let t = Math.imul(s ^ (s >>> 15), 1 | s);
+            t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
+            return ((t ^ (t >>> 14)) >>> 0) / 4294967296.0;
+        };
+    }
+
+    // Skewed badges are provided by standalone WallpaperSkewBadge_UI.qml (same directory)
+
+    // Empty state fallback
+    Rectangle {
         anchors.fill: parent
-        anchors.margins: 14
-        spacing: 12
+        visible: stage.wall.wallpapers.length === 0
+        color: "#0c0c10"
 
-        // Крупное превью с плавным переходом между статичными и живыми обоями
-        Item {
-            Layout.fillWidth: true
-            Layout.preferredHeight: 220
-
-            Rectangle {
-                anchors.fill: parent
-                radius: heroPane.wall.rad14
-                color: heroPane.wall.onAccent
-            }
-
-            Item {
-                id: heroSource
-                anchors.fill: parent
-                anchors.margins: 1.5
-                visible: false
-                layer.enabled: heroPane.wall.visible
-                layer.smooth: true
-
-                Image {
-                    anchors.fill: parent
-                    source: heroPane.wall.heroPrevThumb
-                    fillMode: Image.PreserveAspectCrop
-                    asynchronous: true
-                    cache: true
-                    visible: heroPane.wall.heroTransitionProgress < 1.0 && heroPane.wall.heroPrevThumb !== ""
-                    opacity: 1.0 - heroPane.wall.heroTransitionProgress
-                }
-
-                Item {
-                    anchors.fill: parent
-                    opacity: heroPane.wall.heroTransitionProgress
-                    scale: 0.96 + 0.04 * heroPane.wall.heroTransitionProgress
-
-                    Image {
-                        anchors.fill: parent
-                        source: heroPane.wall.heroCurrThumb
-                        fillMode: Image.PreserveAspectCrop
-                        asynchronous: true
-                        cache: true
-                    }
-
-                    Loader {
-                        anchors.fill: parent
-                        active: heroPane.wall.visible && !heroPane.wall.peekMode && heroPane.wall.heroCurrIsAnim && heroPane.wall.heroCurrAnimPath !== ""
-                        sourceComponent: Component {
-                            AnimatedImage {
-                                source: heroPane.wall.heroCurrAnimPath
-                                fillMode: Image.PreserveAspectCrop
-                                playing: heroPane.wall.visible && !heroPane.wall.peekMode
-                                cache: false
-                            }
-                        }
-                    }
-                }
-            }
-
-            Rectangle {
-                id: heroMask
-                anchors.fill: heroSource
-                radius: heroPane.wall.r(12.5)
-                visible: false
-                layer.enabled: heroPane.wall.visible
-                layer.smooth: true
-            }
-
-            MultiEffect {
-                anchors.fill: heroSource
-                visible: heroPane.wall.visible && heroSource.layer.enabled && heroMask.layer.enabled
-                source: heroSource.layer.enabled ? heroSource : null
-                maskEnabled: heroPane.wall.visible && heroMask.layer.enabled
-                maskSource: heroMask.layer.enabled ? heroMask : null
-                maskThresholdMin: 0.5
-                maskSpreadAtMin: 1.0
-            }
-
-            Rectangle {
-                visible: heroPane.wall.activeItem !== null
-                anchors.left: parent.left
-                anchors.top: parent.top
-                anchors.margins: 10
-                height: 20
-                width: heroMetaTxt.implicitWidth + 12
-                radius: heroPane.wall.r(6)
-                color: "#CC070A0F"
-                border.width: 1
-                border.color: heroPane.wall.cBorderActive
-                z: 5
-
-                Text {
-                    id: heroMetaTxt
-                    anchors.centerIn: parent
-                    text: heroPane.wall.activeItem
-                          ? ((heroPane.wall.activeItem.w || 0) + "×" + (heroPane.wall.activeItem.h || 0)
-                             + (heroPane.wall.activeItem.isVideo ? " • VIDEO" : ""))
-                          : ""
-                    textFormat: Text.PlainText
-                    font.family: Theme.fontMono
-                    font.pixelSize: heroPane.wall.fs9
-                    font.bold: true
-                    color: heroPane.wall.cText
-                }
-            }
-
-            // Кнопка избранного ★ прямо в углу превью
-            Rectangle {
-                visible: heroPane.wall.activeItem !== null
-                anchors.right: parent.right
-                anchors.top: parent.top
-                anchors.margins: 10
-                width: 24
-                height: 24
-                radius: heroPane.wall.rad8
-                color: "#CC070A0F"
-                border.width: 1
-                border.color: heroPane.wall.isActiveFavorite ? "#FACC15" : heroPane.wall.cBorderActive
-                z: 11
-
-                Text {
-                    anchors.centerIn: parent
-                    text: heroPane.wall.isActiveFavorite ? "★" : "☆"
-                    textFormat: Text.PlainText
-                    font.family: Theme.fontMono
-                    font.pixelSize: heroPane.wall.fs12
-                    color: heroPane.wall.isActiveFavorite ? "#FACC15" : heroPane.wall.cSubtext
-                }
-
-                MouseArea {
-                    anchors.fill: parent
-                    hoverEnabled: false
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: heroPane.wall.toggleFavorite(heroPane.wall.activeItem)
-                }
-            }
-
-            Rectangle {
-                anchors.fill: parent
-                radius: heroPane.wall.rad14
-                color: "transparent"
-                border.width: 1.5
-                border.color: heroPane.wall.confirmDelete ? "#F43F5E" : heroPane.wall.previewAccent
-                z: 10
-            }
-        }
-
-        // Имя файла и текущий активный акцент / статус
-        ColumnLayout {
-            Layout.fillWidth: true
-            spacing: 2
+        Column {
+            anchors.centerIn: parent
+            spacing: 10
 
             Text {
-                Layout.fillWidth: true
-                text: heroPane.wall.activeItem
-                      ? (heroPane.wall.activeItem._fileName || (heroPane.wall.activeItem.path || "").split("/").pop())
-                      : "NO WALLPAPER"
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: stage.wall.isScanning ? "SCANNING WALLPAPERS..." : "NO WALLPAPERS FOUND"
                 textFormat: Text.PlainText
-                font.family: Theme.fontMono
-                font.pixelSize: heroPane.wall.fs12
+                renderType: Text.QtRendering
+                font.family: stage.wall.fontDisplay
+                font.pixelSize: Math.round(Math.max(28, stage.height * 0.068))
                 font.bold: true
-                color: heroPane.wall.cText
-                elide: Text.ElideMiddle
+                font.italic: true
+                font.letterSpacing: 3
+                color: "#f4f4f5"
             }
 
             Text {
-                Layout.fillWidth: true
-                text: heroPane.wall.confirmDelete
-                      ? "PRESS DEL/X AGAIN TO TRASH FILE (ESC TO CANCEL)"
-                      : (heroPane.wall.statusFlashText !== ""
-                         ? heroPane.wall.statusFlashText
-                         : (heroPane.wall.selectedAccentHex === ""
-                            ? ("AUTO ACCENT // " + heroPane.wall.previewAccent)
-                            : ("SYSTEM ACCENT // " + heroPane.wall.selectedAccentHex)))
+                anchors.horizontalCenter: parent.horizontalCenter
+                text: stage.wall.wallpaperDirs.join("  ·  ")
                 textFormat: Text.PlainText
+                renderType: Text.QtRendering
                 font.family: Theme.fontMono
-                font.pixelSize: heroPane.wall.fs9
-                font.bold: true
-                color: heroPane.wall.confirmDelete ? "#F43F5E" : heroPane.wall.previewAccent
-                elide: Text.ElideRight
+                font.pixelSize: Math.round(Math.max(11, stage.wall.fs11))
+                color: "#a1a1aa"
             }
         }
+    }
 
-        // Микро-палитра (статичная модель 6, 0 пересозданий)
+    // --- LEFT VECTOR MASK (diagonal polygon) ---
+    Item {
+        id: leftMask
+        anchors.fill: parent
+        visible: false
+        layer.enabled: stage.wall.visible && !stage.wall.applying
+        layer.smooth: true
+
+        Shape {
+            anchors.fill: parent
+            ShapePath {
+                strokeWidth: 0
+                strokeColor: "transparent"
+                fillColor: "#ffffff"
+                startX: 0; startY: 0
+                PathLine { x: stage.splitTopX + 2; y: 0 }
+                PathLine { x: stage.splitBotX + 2; y: stage.height }
+                PathLine { x: 0; y: stage.height }
+                PathLine { x: 0; y: 0 }
+            }
+        }
+    }
+
+    // --- RIGHT VECTOR MASK (diagonal polygon) ---
+    Item {
+        id: rightMask
+        anchors.fill: parent
+        visible: false
+        layer.enabled: stage.wall.visible && !stage.wall.applying
+        layer.smooth: true
+
+        Shape {
+            anchors.fill: parent
+            ShapePath {
+                strokeWidth: 0
+                strokeColor: "transparent"
+                fillColor: "#ffffff"
+                startX: stage.splitTopX - 2; startY: 0
+                PathLine { x: stage.width; y: 0 }
+                PathLine { x: stage.width; y: stage.height }
+                PathLine { x: stage.splitBotX - 2; y: stage.height }
+                PathLine { x: stage.splitTopX - 2; y: 0 }
+            }
+        }
+    }
+
+    // --- LEFT HALF SOURCE: CURRENT WALLPAPER ---
+    Item {
+        id: leftSource
+        anchors.fill: parent
+        visible: false
+        layer.enabled: stage.wall.visible && !stage.wall.applying
+        layer.smooth: true
+
         Rectangle {
-            Layout.fillWidth: true
-            Layout.preferredHeight: 48
-            radius: heroPane.wall.r(12)
-            color: heroPane.wall.onAccent
-            border.width: 1
-            border.color: heroPane.wall.cBorder
+            anchors.fill: parent
+            color: "#0e0e12"
+        }
 
-            RowLayout {
-                anchors.fill: parent
-                anchors.leftMargin: 12
-                anchors.rightMargin: 12
-                spacing: 8
+        Image {
+            anchors.fill: parent
+            source: stage.wall.currentItem ? stage.wall.toFileUrl(stage.wall.framePathFor(stage.wall.currentItem)) : ""
+            fillMode: Image.PreserveAspectCrop
+            asynchronous: true
+            cache: true
+            sourceSize.width: Math.min(2560, Math.round(stage.width * 1.1))
+            sourceSize.height: Math.min(1600, Math.round(stage.height * 1.4))
+            visible: stage.wall.currentItem !== null
+        }
 
-                Rectangle {
-                    Layout.preferredWidth: autoBtnTxt.implicitWidth + 16
-                    Layout.preferredHeight: 26
-                    radius: heroPane.wall.rad8
-                    color: heroPane.wall.selectedAccentHex === "" ? heroPane.wall.cAccent : heroPane.wall.cElev90
-                    border.width: 1
-                    border.color: heroPane.wall.selectedAccentHex === "" ? heroPane.wall.cAccent : heroPane.wall.cBorder
+        Rectangle {
+            anchors.fill: parent
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: "#5509090b" }
+                GradientStop { position: 0.55; color: "#3309090b" }
+                GradientStop { position: 1.0; color: "#cc09090b" }
+            }
+        }
 
-                    Text {
-                        id: autoBtnTxt
-                        anchors.centerIn: parent
-                        text: "AUTO"
-                        textFormat: Text.PlainText
-                        font.family: Theme.fontMono
-                        font.pixelSize: heroPane.wall.fs9
-                        font.bold: true
-                        color: heroPane.wall.selectedAccentHex === "" ? heroPane.wall.onAccent : heroPane.wall.cSubtext
-                    }
+        // Subtle Ben-Day halftone dots tinted with currentAccentDark
+        Canvas {
+            id: leftHalftoneCanvas
+            anchors.fill: parent
+            renderStrategy: Canvas.Cooperative
+            property color dotColor: stage.wall.currentAccentDark
+            onDotColorChanged: requestPaint()
+            onWidthChanged: requestPaint()
+            onHeightChanged: requestPaint()
+            Component.onCompleted: requestPaint()
 
-                    MouseArea {
-                        anchors.fill: parent
-                        hoverEnabled: false
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: heroPane.wall.applySystemPalette("")
+            onPaint: {
+                const ctx = getContext("2d");
+                if (!ctx || width <= 0 || height <= 0) return;
+                ctx.clearRect(0, 0, width, height);
+                ctx.save();
+                ctx.fillStyle = dotColor.toString();
+                const spacing = 14;
+                const maxX = Math.max(stage.splitTopX, stage.splitBotX) + 40;
+                for (let y = 0; y < height; y += spacing) {
+                    const rowShift = ((y / spacing) % 2) * (spacing * 0.5);
+                    const fy = y / height;
+                    for (let x = rowShift; x < maxX; x += spacing) {
+                        const fx = x / maxX;
+                        const density = Math.max(0, (1.0 - fx) * 0.35 + fy * 0.55 - 0.18);
+                        if (density <= 0.02) continue;
+                        const rad = Math.min(3.4, density * 4.2);
+                        ctx.globalAlpha = Math.min(0.42, density * 0.55);
+                        ctx.beginPath();
+                        ctx.arc(x, y, rad, 0, Math.PI * 2);
+                        ctx.fill();
                     }
                 }
+                ctx.restore();
+            }
+        }
+    }
 
-                Item { Layout.fillWidth: true }
+    MultiEffect {
+        anchors.fill: parent
+        visible: stage.wall.wallpapers.length > 0 && leftSource.layer.enabled && leftMask.layer.enabled
+        source: leftSource.layer.enabled ? leftSource : null
+        maskEnabled: leftMask.layer.enabled
+        maskSource: leftMask.layer.enabled ? leftMask : null
+        maskSpreadAtMin: 0.02
+        saturation: -0.45
+        brightness: -0.22
+        contrast: 0.08
+    }
 
-                Row {
-                    spacing: 8
-                    Layout.alignment: Qt.AlignVCenter
+    // --- RIGHT HALF SOURCE: SELECTED PREVIEW ---
+    Item {
+        id: rightSource
+        anchors.fill: parent
+        visible: false
+        layer.enabled: stage.wall.visible && !stage.wall.applying
+        layer.smooth: true
 
-                    Repeater {
-                        model: 6
+        Rectangle {
+            anchors.fill: parent
+            color: "#09090b"
+        }
 
-                        delegate: Rectangle {
-                            id: heroSw
-                            required property int index
-                            readonly property bool hasCol: index < heroPane.wall.activePalette.length
-                            readonly property string hexStr: hasCol ? String(heroPane.wall.activePalette[index]) : "#000000"
-                            readonly property bool isChosen: hasCol && heroPane.wall.selectedAccentHex === hexStr
+        Image {
+            anchors.fill: parent
+            source: stage.wall.activeItem ? stage.wall.toFileUrl(stage.wall.framePathFor(stage.wall.activeItem)) : ""
+            fillMode: Image.PreserveAspectCrop
+            asynchronous: true
+            cache: true
+            sourceSize.width: Math.min(2560, Math.round(stage.width * 1.1))
+            sourceSize.height: Math.min(1600, Math.round(stage.height * 1.4))
+            visible: stage.wall.activeItem !== null
+        }
 
-                            visible: hasCol
-                            width: 24
-                            height: 24
-                            radius: heroPane.wall.r(12)
-                            color: hexStr
-                            border.width: isChosen ? 2.5 : 1
-                            border.color: isChosen ? "#FFFFFF" : heroPane.wall.cWhite35
-                            scale: isChosen ? 1.15 : (heroSwMouse.containsMouse ? 1.08 : 1.0)
-
-                            Behavior on scale {
-                                enabled: !heroPane.wall.perfMode && !heroPane.wall.reduceMotion && heroPane.wall.durMul > 0
-                                NumberAnimation { duration: heroPane.wall.dur(100) }
-                            }
-
-                            MouseArea {
-                                id: heroSwMouse
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: heroPane.wall.applySystemPalette(heroSw.isChosen ? "" : heroSw.hexStr)
-                            }
-                        }
-                    }
+        Loader {
+            anchors.fill: parent
+            active: stage.wall.visible && !stage.wall.applying && !stage.wall.peekMode
+                    && Boolean(stage.wall.activeItem && stage.wall.activeItem.isAnimated && !stage.wall.activeItem.broken)
+            sourceComponent: Component {
+                AnimatedImage {
+                    source: stage.wall.activeItem ? stage.wall.toFileUrl(String(stage.wall.activeItem.path || "")) : ""
+                    fillMode: Image.PreserveAspectCrop
+                    playing: stage.wall.visible && !stage.wall.applying && !stage.wall.peekMode
+                    cache: false
                 }
             }
         }
 
-        // Сетка параметров: Схема Matugen, Тема Dark/Light, Переход, Воркспейс
-        GridLayout {
-            Layout.fillWidth: true
-            columns: 2
-            columnSpacing: 8
-            rowSpacing: 8
-
-            Rectangle {
-                Layout.fillWidth: true
-                Layout.preferredHeight: 32
-                radius: heroPane.wall.rad10
-                color: schMa.containsMouse ? heroPane.wall.cElev90 : heroPane.wall.cBgBase
-                border.width: 1
-                border.color: schMa.containsMouse ? heroPane.wall.cAccent : heroPane.wall.cBorder
-
-                Text {
-                    anchors.centerIn: parent
-                    text: "󰏘 " + heroPane.wall.matugenSchemes[heroPane.wall.effectiveSchemeIndex].label
-                    textFormat: Text.PlainText
-                    font.family: Theme.fontMono
-                    font.pixelSize: heroPane.wall.fs9
-                    font.bold: true
-                    color: heroPane.wall.cText
-                }
-
-                MouseArea {
-                    id: schMa
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: {
-                        heroPane.wall.userOverrodeScheme = true;
-                        heroPane.wall.schemeIndex = (heroPane.wall.effectiveSchemeIndex + 1) % heroPane.wall.matugenSchemes.length;
-                        heroPane.wall.applySystemPalette(heroPane.wall.selectedAccentHex);
-                    }
-                }
-            }
-
-            Rectangle {
-                Layout.fillWidth: true
-                Layout.preferredHeight: 32
-                radius: heroPane.wall.rad10
-                color: heroPane.wall.matugenMode === "light" ? heroPane.wall.cAccent16 : heroPane.wall.cBgBase
-                border.width: 1
-                border.color: heroPane.wall.matugenMode === "light" ? heroPane.wall.cAccent : heroPane.wall.cBorder
-
-                Text {
-                    anchors.centerIn: parent
-                    text: heroPane.wall.matugenMode === "dark" ? "󰖔 DARK" : "󰖨 LIGHT"
-                    textFormat: Text.PlainText
-                    font.family: Theme.fontMono
-                    font.pixelSize: heroPane.wall.fs9
-                    font.bold: true
-                    color: heroPane.wall.cText
-                }
-
-                MouseArea {
-                    anchors.fill: parent
-                    hoverEnabled: false
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: {
-                        heroPane.wall.matugenMode = (heroPane.wall.matugenMode === "dark") ? "light" : "dark";
-                        heroPane.wall.applySystemPalette(heroPane.wall.selectedAccentHex);
-                    }
-                }
-            }
-
-            Rectangle {
-                Layout.fillWidth: true
-                Layout.preferredHeight: 32
-                radius: heroPane.wall.rad10
-                color: trMa.containsMouse ? heroPane.wall.cElev90 : heroPane.wall.cBgBase
-                border.width: 1
-                border.color: heroPane.wall.cBorder
-
-                Text {
-                    anchors.centerIn: parent
-                    text: "󰿣 " + heroPane.wall.currentTransition.toUpperCase()
-                    textFormat: Text.PlainText
-                    font.family: Theme.fontMono
-                    font.pixelSize: heroPane.wall.fs9
-                    color: heroPane.wall.cSubtext
-                }
-
-                MouseArea {
-                    id: trMa
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: heroPane.wall.transitionIndex = (heroPane.wall.transitionIndex + 1) % heroPane.wall.transitionEffects.length
-                }
-            }
-
-            Rectangle {
-                Layout.fillWidth: true
-                Layout.preferredHeight: 32
-                radius: heroPane.wall.rad10
-                color: heroPane.wall.targetWorkspace > 0 ? heroPane.wall.cAccent16 : heroPane.wall.cBgBase
-                border.width: 1
-                border.color: heroPane.wall.targetWorkspace > 0 ? heroPane.wall.cAccent : heroPane.wall.cBorder
-
-                Text {
-                    anchors.centerIn: parent
-                    text: heroPane.wall.targetWorkspace === 0 ? "WS: ALL" : ("WS: 0" + heroPane.wall.targetWorkspace)
-                    textFormat: Text.PlainText
-                    font.family: Theme.fontMono
-                    font.pixelSize: heroPane.wall.fs9
-                    font.bold: true
-                    color: heroPane.wall.targetWorkspace > 0 ? heroPane.wall.cAccent : heroPane.wall.cSubtext
-                }
-
-                MouseArea {
-                    anchors.fill: parent
-                    hoverEnabled: false
-                    cursorShape: Qt.PointingHandCursor
-                    acceptedButtons: Qt.LeftButton | Qt.RightButton
-                    onClicked: (m) => {
-                        if (m.button === Qt.RightButton) {
-                            if (heroPane.wall.targetWorkspace > 0) {
-                                heroPane.wall.unbindWorkspace(String(heroPane.wall.targetWorkspace));
-                            }
-                            heroPane.wall.targetWorkspace = 0;
-                        } else {
-                            heroPane.wall.targetWorkspace = (heroPane.wall.targetWorkspace + 1) % 10;
-                        }
-                    }
-                }
+        Rectangle {
+            anchors.fill: parent
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: "#2209090b" }
+                GradientStop { position: 0.6; color: "#1409090b" }
+                GradientStop { position: 1.0; color: "#b809090b" }
             }
         }
 
-        Item { Layout.fillHeight: true }
+        // Expressive Ben-Day halftone + tapered wedge speedlines (NO 1px spokes!)
+        Canvas {
+            id: rightFxCanvas
+            anchors.fill: parent
+            renderStrategy: Canvas.Cooperative
+            // Bind to non-animated itemAccent so switching repaints once, not every animation frame
+            property color accentCol: stage.wall.itemAccent(stage.wall.activeItem)
+            onAccentColChanged: requestPaint()
+            onWidthChanged: requestPaint()
+            onHeightChanged: requestPaint()
+            Component.onCompleted: requestPaint()
 
-        // Кнопки действия: DEL [X], FIT [C] и APPLY
-        RowLayout {
-            Layout.fillWidth: true
+            onPaint: {
+                const ctx = getContext("2d");
+                if (!ctx || width <= 0 || height <= 0) return;
+                ctx.clearRect(0, 0, width, height);
+                ctx.save();
+
+                // 1. Halftone along diagonal slash & right/bottom edges
+                const spacing = 12;
+                const minX = Math.min(stage.splitTopX, stage.splitBotX) - 20;
+                ctx.fillStyle = accentCol.toString();
+                for (let y = 0; y < height; y += spacing) {
+                    const rowShift = ((y / spacing) % 2) * (spacing * 0.5);
+                    const diagX = stage.splitTopX + (stage.splitBotX - stage.splitTopX) * (y / height);
+                    for (let x = Math.max(minX, Math.floor(minX / spacing) * spacing) + rowShift; x < width; x += spacing) {
+                        if (x < diagX - 4) continue;
+                        const dSlash = Math.max(0, 1.0 - (x - diagX) / (width * 0.14));
+                        const dRight = Math.max(0, (x - width * 0.84) / (width * 0.16));
+                        const dBottom = Math.max(0, (y - height * 0.72) / (height * 0.28));
+                        const d = Math.max(dSlash * 0.95, dRight * 0.9, dBottom * 0.65);
+                        if (d <= 0.12) continue;
+                        const rad = Math.min(4.2, d * 4.4);
+                        ctx.globalAlpha = Math.min(0.56, d * 0.65);
+                        ctx.beginPath();
+                        ctx.arc(x, y, rad, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                }
+
+                // 2. Sharp tapered wedge speedlines piercing inward from edges
+                const focalX = width * 0.74;
+                const focalY = height * 0.43;
+                const rng = stage.makeRng(771319);
+                const wedgeCount = 26;
+                for (let i = 0; i < wedgeCount; i++) {
+                    const side = i % 3;
+                    let bx = 0, by = 0;
+                    if (side === 0) {
+                        bx = width + 18;
+                        by = rng() * height;
+                    } else if (side === 1) {
+                        bx = stage.splitTopX + rng() * (width - stage.splitTopX);
+                        by = -18;
+                    } else {
+                        bx = stage.splitBotX + rng() * (width - stage.splitBotX);
+                        by = height + 18;
+                    }
+                    const dx = focalX - bx;
+                    const dy = focalY - by;
+                    const lenFull = Math.hypot(dx, dy);
+                    if (lenFull < 10) continue;
+                    const ux = dx / lenFull;
+                    const uy = dy / lenFull;
+                    const px = -uy;
+                    const py = ux;
+
+                    const reach = lenFull * (0.28 + rng() * 0.34);
+                    const tipX = bx + ux * reach;
+                    const tipY = by + uy * reach;
+                    const halfW = 5.0 + rng() * 14.0;
+                    const isAccent = (i % 3 === 0);
+
+                    ctx.globalAlpha = isAccent ? 0.38 : 0.28;
+                    ctx.fillStyle = isAccent ? accentCol.toString() : "#ffffff";
+                    ctx.beginPath();
+                    ctx.moveTo(bx + px * halfW, by + py * halfW);
+                    ctx.lineTo(tipX, tipY);
+                    ctx.lineTo(bx - px * halfW, by - py * halfW);
+                    ctx.closePath();
+                    ctx.fill();
+                }
+
+                ctx.restore();
+            }
+        }
+    }
+
+    MultiEffect {
+        anchors.fill: parent
+        visible: stage.wall.wallpapers.length > 0 && rightSource.layer.enabled && rightMask.layer.enabled
+        source: rightSource.layer.enabled ? rightSource : null
+        maskEnabled: rightMask.layer.enabled
+        maskSource: rightMask.layer.enabled ? rightMask : null
+        maskSpreadAtMin: 0.02
+    }
+
+    // --- CENTRAL KATANA SLASH (variable-width blade + angular sparks) ---
+    Canvas {
+        id: slashCanvas
+        anchors.fill: parent
+        renderStrategy: Canvas.Cooperative
+        visible: stage.wall.wallpapers.length > 0
+        // Bind to non-animated itemAccent so switching repaints once, not every animation frame
+        property color accentCol: stage.wall.itemAccent(stage.wall.activeItem)
+        onAccentColChanged: requestPaint()
+        onWidthChanged: requestPaint()
+        onHeightChanged: requestPaint()
+        Component.onCompleted: requestPaint()
+
+        onPaint: {
+            const ctx = getContext("2d");
+            if (!ctx || width <= 0 || height <= 0) return;
+            ctx.clearRect(0, 0, width, height);
+            ctx.save();
+
+            const x1 = stage.splitTopX;
+            const y1 = -6;
+            const x2 = stage.splitBotX;
+            const y2 = height + 6;
+            const dx = x2 - x1;
+            const dy = y2 - y1;
+            const len = Math.hypot(dx, dy);
+            const px = -dy / len;
+            const py = dx / len;
+
+            function drawTapered(halfEnd: real, halfMid: real, fillCol: string, alpha: real): void {
+                const mx = (x1 + x2) * 0.5;
+                const my = (y1 + y2) * 0.5;
+                ctx.globalAlpha = alpha;
+                ctx.fillStyle = fillCol;
+                ctx.beginPath();
+                ctx.moveTo(x1 + px * halfEnd, y1 + py * halfEnd);
+                ctx.lineTo(mx + px * halfMid, my + py * halfMid);
+                ctx.lineTo(x2 + px * halfEnd, y2 + py * halfEnd);
+                ctx.lineTo(x2 - px * halfEnd, y2 - py * halfEnd);
+                ctx.lineTo(mx - px * halfMid, my - py * halfMid);
+                ctx.lineTo(x1 - px * halfEnd, y1 - py * halfEnd);
+                ctx.closePath();
+                ctx.fill();
+            }
+
+            drawTapered(9.0, 14.5, "#09090b", 1.0);
+            drawTapered(5.2, 8.8, accentCol.toString(), 0.92);
+            drawTapered(2.2, 4.8, "#ffffff", 1.0);
+
+            const rng = stage.makeRng(40491);
+            for (let i = 0; i < 16; i++) {
+                const t = 0.08 + rng() * 0.84;
+                const sx = x1 + dx * t;
+                const sy = y1 + dy * t;
+                const side = rng() < 0.5 ? -1 : 1;
+                const off = side * (10 + rng() * 34);
+                const ang = Math.atan2(dy, dx) + side * (0.2 + rng() * 0.7);
+                const sl = 8 + rng() * 24;
+                const sw = 1.6 + rng() * 3.0;
+                const bx = sx + px * off;
+                const by = sy + py * off;
+                ctx.globalAlpha = 0.88;
+                ctx.fillStyle = (i % 3 === 0) ? accentCol.toString() : "#ffffff";
+                ctx.beginPath();
+                ctx.moveTo(bx + Math.cos(ang) * sl, by + Math.sin(ang) * sl);
+                ctx.lineTo(bx - Math.sin(ang) * sw, by + Math.cos(ang) * sw);
+                ctx.lineTo(bx - Math.cos(ang) * (sl * 0.35), by - Math.sin(ang) * (sl * 0.35));
+                ctx.lineTo(bx + Math.sin(ang) * sw, by - Math.cos(ang) * sw);
+                ctx.closePath();
+                ctx.fill();
+            }
+            ctx.restore();
+        }
+    }
+
+    // Centered tilted VS // PREVIEW plaque with +5,+5 hard shadow
+    Item {
+        visible: stage.wall.wallpapers.length > 0
+        x: Math.round((stage.splitTopX + stage.splitBotX) * 0.5 - width * 0.5)
+        y: Math.round(stage.height * 0.46 - height * 0.5)
+        width: Math.round(vsTxt.implicitWidth + 28)
+        height: Math.round(vsTxt.implicitHeight + 14)
+        rotation: -5
+
+        Rectangle {
+            width: parent.width
+            height: parent.height
+            x: 5
+            y: 5
+            color: "#09090b"
+        }
+        Rectangle {
+            anchors.fill: parent
+            color: "#fafafa"
+            border.width: 2.5
+            border.color: "#09090b"
+        }
+        Text {
+            id: vsTxt
+            anchors.centerIn: parent
+            text: "VS // PREVIEW"
+            textFormat: Text.PlainText
+            renderType: Text.QtRendering
+            font.family: Theme.fontMono
+            font.pixelSize: Math.round(Math.max(11, stage.height * 0.02))
+            font.weight: Font.ExtraBold
+            font.letterSpacing: 1.5
+            color: "#09090b"
+        }
+    }
+
+    // --- LEFT BOTTOM HUD: CURRENT (clean frameless) ---
+    Item {
+        visible: stage.wall.wallpapers.length > 0
+        anchors.left: parent.left
+        anchors.bottom: parent.bottom
+        anchors.leftMargin: Math.round(stage.width * 0.032)
+        anchors.bottomMargin: Math.round(stage.height * 0.055)
+        width: Math.round(stage.width * 0.40)
+        height: Math.round(stage.height * 0.42)
+
+        Text {
+            anchors.left: parent.left
+            anchors.bottom: leftHudCol.top
+            anchors.bottomMargin: -22
+            width: parent.width * 1.15
+            text: stage.wall.itemDisplayTitle(stage.wall.currentItem)
+            textFormat: Text.PlainText
+            renderType: Text.QtRendering
+            font.family: stage.wall.fontDisplay
+            font.pixelSize: Math.round(Math.min(130, stage.height * 0.165))
+            font.weight: Font.Bold
+            font.italic: true
+            style: Text.Outline
+            styleColor: stage.wall.currentAccentDark
+            color: "transparent"
+            opacity: 0.55
+            elide: Text.ElideRight
+        }
+
+        Column {
+            id: leftHudCol
+            anchors.left: parent.left
+            anchors.bottom: parent.bottom
+            width: parent.width
             spacing: 8
 
-            Rectangle {
-                Layout.preferredWidth: heroPane.wall.confirmDelete ? 88 : 74
-                Layout.preferredHeight: 38
-                radius: heroPane.wall.rad11
-                color: heroPane.wall.confirmDelete
-                       ? "#F43F5E"
-                       : (delMa.containsMouse ? "#33F43F5E" : heroPane.wall.cBgBase)
-                border.width: 1
-                border.color: (heroPane.wall.confirmDelete || delMa.containsMouse) ? "#F43F5E" : heroPane.wall.cBorder
-                opacity: heroPane.wall.activeItem ? 1.0 : 0.45
-
-                Text {
-                    anchors.centerIn: parent
-                    text: heroPane.wall.confirmDelete ? "CONFIRM?" : "󰆴 DEL [X]"
-                    textFormat: Text.PlainText
-                    font.family: Theme.fontMono
-                    font.pixelSize: heroPane.wall.fs9
-                    font.bold: true
-                    color: heroPane.wall.confirmDelete
-                           ? "#FFFFFF"
-                           : (delMa.containsMouse ? "#F43F5E" : heroPane.wall.cSubtext)
-                }
-
-                MouseArea {
-                    id: delMa
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: heroPane.wall.requestDeleteWallpaper(heroPane.wall.activeItem)
-                }
+            WallpaperSkewBadge_UI {
+                badgeText: stage.wall.hasRealCurrent ? "CURRENT" : "DEFAULT"
+                fillColor: stage.wall.currentAccent
+                textColor: stage.wall.currentContrast
+                shadowOffset: 3
+                fontPx: Math.round(Math.max(10, stage.wall.fs10))
             }
 
-            Rectangle {
-                Layout.preferredWidth: 86
-                Layout.preferredHeight: 38
-                radius: heroPane.wall.rad11
-                color: fitMa.containsMouse ? heroPane.wall.cElev90 : heroPane.wall.cBgBase
-                border.width: 1
-                border.color: fitMa.containsMouse ? heroPane.wall.cAccent : heroPane.wall.cBorder
-                opacity: heroPane.wall.activeItem && !heroPane.wall.activeItem.isVideo ? 1.0 : 0.45
-
-                Text {
-                    anchors.centerIn: parent
-                    text: heroPane.wall.isCropping ? "CROP..." : "󰆞 FIT [C]"
-                    textFormat: Text.PlainText
-                    font.family: Theme.fontMono
-                    font.pixelSize: heroPane.wall.fs9
-                    font.bold: true
-                    color: heroPane.wall.cText
-                }
-
-                MouseArea {
-                    id: fitMa
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: heroPane.wall.cropToMonitor(heroPane.wall.activeItem)
-                }
+            Text {
+                width: parent.width
+                text: stage.wall.itemFileName(stage.wall.currentItem)
+                textFormat: Text.PlainText
+                renderType: Text.QtRendering
+                font.family: stage.wall.fontDisplay
+                font.pixelSize: Math.round(Math.max(24, stage.height * 0.056))
+                font.weight: Font.Bold
+                font.italic: true
+                font.letterSpacing: 1.0
+                color: "#fafafa"
+                elide: Text.ElideRight
             }
 
-            Rectangle {
-                Layout.fillWidth: true
-                Layout.preferredHeight: 38
-                radius: heroPane.wall.rad11
-                color: applyMa.containsMouse ? heroPane.wall.cAccentLight : heroPane.wall.cAccent
-                opacity: heroPane.wall.activeItem ? 1.0 : 0.45
-
+            Row {
+                spacing: 10
+                Rectangle {
+                    width: 3
+                    height: Math.round(leftSpecTxt.implicitHeight)
+                    color: stage.wall.currentAccent
+                }
                 Text {
-                    anchors.centerIn: parent
-                    text: "APPLY"
+                    id: leftSpecTxt
+                    text: stage.wall.currentItem
+                          ? ((stage.wall.currentItem.w || 0) + "×" + (stage.wall.currentItem.h || 0)
+                             + " · " + stage.wall.itemExt(stage.wall.currentItem)
+                             + " · " + (stage.wall.currentItem.sizeHuman || ""))
+                          : "NO ACTIVE FILE"
                     textFormat: Text.PlainText
+                    renderType: Text.QtRendering
                     font.family: Theme.fontMono
-                    font.pixelSize: heroPane.wall.fs10
-                    font.bold: true
-                    color: heroPane.wall.onAccent
+                    font.pixelSize: Math.round(Math.max(11, stage.wall.fs11))
+                    color: "#d4d4d8"
+                }
+            }
+        }
+    }
+
+    // --- RIGHT BOTTOM HUD: SELECTED PREVIEW CARD ---
+    Item {
+        visible: stage.wall.activeItem !== null
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.rightMargin: Math.round(stage.width * 0.032)
+        anchors.bottomMargin: Math.round(stage.height * 0.05)
+        width: Math.round(Math.min(640, Math.max(360, stage.width * 0.34)))
+        height: Math.round(rightHudCol.implicitHeight + 36)
+
+        // Hard offset black shadow
+        Rectangle {
+            width: parent.width
+            height: parent.height
+            x: 6
+            y: 6
+            color: "#09090b"
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            color: "#d909090b"
+            border.width: 1.5
+            border.color: stage.wall.confirmDelete ? "#f43f5e" : stage.wall.selectedAccent
+
+            // Corner reticle ticks
+            Rectangle { width: 14; height: 3; color: "#fafafa"; anchors.top: parent.top; anchors.left: parent.left; anchors.topMargin: -1; anchors.leftMargin: -1 }
+            Rectangle { width: 3; height: 14; color: "#fafafa"; anchors.top: parent.top; anchors.left: parent.left; anchors.topMargin: -1; anchors.leftMargin: -1 }
+            Rectangle { width: 14; height: 3; color: "#fafafa"; anchors.bottom: parent.bottom; anchors.right: parent.right; anchors.bottomMargin: -1; anchors.rightMargin: -1 }
+            Rectangle { width: 3; height: 14; color: "#fafafa"; anchors.bottom: parent.bottom; anchors.right: parent.right; anchors.bottomMargin: -1; anchors.rightMargin: -1 }
+
+            Column {
+                id: rightHudCol
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.leftMargin: 20
+                anchors.rightMargin: 20
+                spacing: 10
+
+                Row {
+                    spacing: 10
+
+                    WallpaperSkewBadge_UI {
+                        badgeText: "SELECTED // " + stage.wall.pad2(stage.wall.currentIndex + 1)
+                        fillColor: stage.wall.selectedAccent
+                        textColor: stage.wall.selectedContrast
+                        fontPx: Math.round(Math.max(10, stage.wall.fs10))
+                        shadowOffset: 3
+                    }
+
+                    // Favorite star toggle
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 26
+                        height: 22
+                        color: "#121216"
+                        border.width: 1
+                        border.color: stage.wall.isActiveFavorite ? "#facc15" : "#52525b"
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: stage.wall.isActiveFavorite ? "★" : "☆"
+                            textFormat: Text.PlainText
+                            renderType: Text.QtRendering
+                            font.family: Theme.fontMono
+                            font.pixelSize: 13
+                            color: stage.wall.isActiveFavorite ? "#facc15" : "#a1a1aa"
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: stage.wall.toggleFavorite(stage.wall.activeItem)
+                        }
+                    }
                 }
 
-                MouseArea {
-                    id: applyMa
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: heroPane.wall.applyWallpaper(heroPane.wall.activeItem)
+                // Bold italic condensed title with hard black offset shadow
+                Item {
+                    width: parent.width
+                    height: Math.round(selTitleTxt.implicitHeight + 4)
+
+                    Text {
+                        x: 4
+                        y: 4
+                        width: parent.width
+                        text: stage.wall.itemDisplayTitle(stage.wall.activeItem)
+                        textFormat: Text.PlainText
+                        renderType: Text.QtRendering
+                        font.family: stage.wall.fontDisplay
+                        font.pixelSize: Math.round(Math.max(32, stage.height * 0.075))
+                        font.weight: Font.Bold
+                        font.italic: true
+                        font.letterSpacing: 1.5
+                        color: "#09090b"
+                        elide: Text.ElideRight
+                    }
+
+                    Text {
+                        id: selTitleTxt
+                        width: parent.width
+                        text: stage.wall.itemDisplayTitle(stage.wall.activeItem)
+                        textFormat: Text.PlainText
+                        renderType: Text.QtRendering
+                        font.family: stage.wall.fontDisplay
+                        font.pixelSize: Math.round(Math.max(32, stage.height * 0.075))
+                        font.weight: Font.Bold
+                        font.italic: true
+                        font.letterSpacing: 1.5
+                        color: "#ffffff"
+                        elide: Text.ElideRight
+                    }
+                }
+
+                Text {
+                    width: parent.width
+                    text: stage.wall.confirmDelete
+                          ? "PRESS DEL / X AGAIN TO TRASH FILE (ESC TO CANCEL)"
+                          : (stage.wall.statusFlashText !== ""
+                             ? stage.wall.statusFlashText
+                             : (stage.wall.activeItem
+                                ? ((stage.wall.activeItem.w || 0) + "×" + (stage.wall.activeItem.h || 0)
+                                   + " · " + stage.wall.itemExt(stage.wall.activeItem)
+                                   + " · EFFECT: " + stage.wall.activeEffect)
+                                : ""))
+                    textFormat: Text.PlainText
+                    renderType: Text.QtRendering
+                    font.family: Theme.fontMono
+                    font.pixelSize: Math.round(Math.max(11, stage.wall.fs11))
+                    font.bold: stage.wall.confirmDelete
+                    color: stage.wall.confirmDelete ? "#f43f5e" : "#d4d4d8"
+                    elide: Text.ElideRight
+                }
+
+                Row {
+                    spacing: 12
+
+                    Item {
+                        width: Math.round(randTxt.implicitWidth + 28)
+                        height: 36
+                        enabled: stage.wall.wallpapers.length >= 2
+                        opacity: enabled ? 1.0 : 0.4
+
+                        Rectangle {
+                            width: parent.width
+                            height: parent.height
+                            x: 3
+                            y: 3
+                            color: "#09090b"
+                        }
+                        Rectangle {
+                            anchors.fill: parent
+                            color: randM.containsMouse ? "#27272a" : "#121216"
+                            border.width: 1.5
+                            border.color: randM.containsMouse ? "#fafafa" : "#52525b"
+                        }
+                        Text {
+                            id: randTxt
+                            anchors.centerIn: parent
+                            text: "RANDOM [R]"
+                            textFormat: Text.PlainText
+                            renderType: Text.QtRendering
+                            font.family: Theme.fontMono
+                            font.pixelSize: Math.round(Math.max(11, stage.wall.fs11))
+                            font.weight: Font.Bold
+                            color: "#fafafa"
+                        }
+                        MouseArea {
+                            id: randM
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            enabled: parent.enabled
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: stage.wall.selectRandom()
+                        }
+                    }
+
+                    Item {
+                        width: Math.round(applyBtnTxt.implicitWidth + 36)
+                        height: 36
+
+                        Rectangle {
+                            width: parent.width
+                            height: parent.height
+                            x: 4
+                            y: 4
+                            color: "#09090b"
+                        }
+                        Rectangle {
+                            anchors.fill: parent
+                            color: applyM.containsMouse ? Qt.lighter(stage.wall.selectedAccent, 1.12) : stage.wall.selectedAccent
+                            border.width: 1.5
+                            border.color: "#ffffff"
+                        }
+                        Text {
+                            id: applyBtnTxt
+                            anchors.centerIn: parent
+                            text: "APPLY — ↵"
+                            textFormat: Text.PlainText
+                            renderType: Text.QtRendering
+                            font.family: Theme.fontMono
+                            font.pixelSize: Math.round(Math.max(11, stage.wall.fs11))
+                            font.weight: Font.ExtraBold
+                            font.letterSpacing: 1.0
+                            color: stage.wall.selectedContrast
+                        }
+                        MouseArea {
+                            id: applyM
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: stage.wall.triggerApply(stage.wall.activeItem)
+                        }
+                    }
                 }
             }
         }

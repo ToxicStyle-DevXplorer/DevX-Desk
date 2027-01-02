@@ -581,7 +581,7 @@ Singleton {
     function updateArchiveFromTab(tabObj) {
         if (!tabObj || !tabObj.archiveContext || !tabObj.path) return;
         let ctx = tabObj.archiveContext;
-        archiveSyncProc.pendingStdin = JSON.stringify({ password: ctx.password || "" });
+        _archivePendingStdin = JSON.stringify({ password: ctx.password || "" });
         archiveSyncProc.command = [
             homeDir + "/.config/quickshell/scripts/studio_archive_helper",
             "--update-entry-stdin",
@@ -596,7 +596,7 @@ Singleton {
     function saveArchiveCopyFromTab(tabObj) {
         if (!tabObj || !tabObj.archiveContext || !tabObj.path) return;
         let ctx = tabObj.archiveContext;
-        archiveSyncProc.pendingStdin = "";
+        _archivePendingStdin = "";
         archiveSyncProc.command = [
             homeDir + "/.config/quickshell/scripts/studio_archive_helper",
             "--save-copy",
@@ -608,13 +608,13 @@ Singleton {
         archiveSyncProc.running = true;
     }
 
+    property string _archivePendingStdin: ""
     property Process archiveSyncProc: Process {
-        property string pendingStdin: ""
         stdinEnabled: true
         onStarted: {
-            if (pendingStdin !== "") {
-                write(pendingStdin + "\n");
-                pendingStdin = "";
+            if (root._archivePendingStdin !== "") {
+                write(root._archivePendingStdin + "\n");
+                root._archivePendingStdin = "";
             }
         }
         stdout: StdioCollector {

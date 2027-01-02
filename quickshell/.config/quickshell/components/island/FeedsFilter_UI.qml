@@ -69,12 +69,13 @@ Item {
     })
 
     readonly property var rssItems: {
-        if (Array.isArray(SystemState.rssHeadlines) && SystemState.rssHeadlines.length > 0) {
-            return SystemState.rssHeadlines;
+        const list = SystemState["rssHeadlines"];
+        if (Array.isArray(list) && list.length > 0) {
+            return list;
         }
         return [{
             title: SystemState.rssHeadline || "No RSS headlines loaded",
-            url: SystemState.rssUrl || ""
+            url: SystemState.cfgRssUrl || ""
         }];
     }
 
@@ -254,7 +255,7 @@ Item {
 
                     readonly property real arcRatio: {
                         if (SystemState.torrentActiveCount > 0) {
-                            let p = Number(SystemState.torrentProgress);
+                            let p = Number(SystemState["torrentProgress"] !== undefined ? SystemState["torrentProgress"] : 0);
                             return Math.max(0.06, Math.min(1.0, isNaN(p) ? 0.08 : p));
                         }
                         return (root.rssIndex + 1) / Math.max(1, root.rssItems.length);
@@ -779,7 +780,7 @@ Item {
                                     color: root.torrentPaused ? root.torrentPausedCol : root.torrentActiveCol
                                     transform: Scale {
                                         origin.x: 0
-                                        xScale: Math.max(0.04, Math.min(1.0, Number(SystemState.torrentProgress) || 0))
+                                        xScale: Math.max(0.04, Math.min(1.0, Number(SystemState["torrentProgress"] !== undefined ? SystemState["torrentProgress"] : 0) || 0))
                                         Behavior on xScale { enabled: root.sty.allowAnims; NumberAnimation { duration: root.animSmooth; easing.type: root.sty.easeStd } }
                                     }
                                     Behavior on color { enabled: root.sty.allowAnims; ColorAnimation { duration: root.animFast } }

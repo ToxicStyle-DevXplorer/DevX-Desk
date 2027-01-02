@@ -315,16 +315,12 @@ Scope {
             NotifService.toggleDnd();
         } else {
             localDnd = !localDnd;
-            if (typeof SystemState !== "undefined" && SystemState.dnd !== undefined) {
-                SystemState.dnd = localDnd;
-            }
         }
     }
 
     function clearNotifications(): void {
         if (typeof NotifService !== "undefined") {
             if (typeof NotifService.clearHistory === "function") NotifService.clearHistory();
-            else if (typeof NotifService.clearAll === "function") NotifService.clearAll();
             else if (NotifService.history && typeof NotifService.history.clear === "function") NotifService.history.clear();
         }
     }
